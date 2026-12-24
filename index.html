@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap">
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<link rel="stylesheet" href="css/style.css?v=20261224i">
+<link rel="stylesheet" href="css/style.css?v=20261224l">
 </head>
 <body>
 <div id="map" aria-label="3D map of United States ski areas"></div>
@@ -56,7 +56,7 @@
       <summary>Where the numbers come from</summary>
       <p><b>Forecast:</b> Open-Meteo hourly temperature, precipitation and wind for each mountain, up to 15 days ahead. After two days it averages the US and European models, because one model alone often overdoes a distant storm. New weather loads when you press Refresh weather. The number of refreshes left is an estimate kept by this browser.</p>
       <p><b>Depth:</b> a snowpack model run hour by hour at base, middle and summit. It handles snow, rain, melting, settling and snowmaking, and is corrected against depths measured at nearby NOAA and USDA SNOTEL stations.</p>
-      <p><b>Trails open is an estimate</b> from depth and snowmaking, not the resort’s own count. Open a mountain to check its official report or type in the real number.</p>
+      <p><b>Trails open is an estimate</b> from depth and snowmaking, not the resort’s own count. Each mountain’s panel links to its own site, where you can check the official report and type in the real numbers. Resort figures include man-made snow and are shown apart from natural snow.</p>
       <p><b>Snow vs. dirt is an estimate</b> too. Woods use natural snow only, less what branches catch: about 15% in the East and 28% in the West. Dirt comes from depth, since thin snow leaves more ground showing. Overall counts woods as three quarters of the area.</p>
       <p><b>3D mountains</b> use real terrain, mapped trails and lifts (OpenStreetMap, via Overture Maps) and satellite tree cover (ESA WorldCover 2021). Trees and lift towers are drawn larger than life. Snow and bare ground on them come from the depth model for the chosen day.</p>
       <p><b>Mountains:</b> OpenSkiMap / OpenStreetMap contributors (ODbL). Trail totals count mapped runs, so they can differ from a resort’s own total. Ikon list: ikonpass.com, 2026–27.</p>
@@ -86,14 +86,14 @@
 
 <script src="lib/maplibre-gl.js"></script>
 <script src="lib/maplibre-contour.js"></script>
-<script src="data/resorts.js?v=20261224i"></script>
-<script src="data/stations.js?v=20261224i"></script>
-<script src="data/snapshot.js?v=20261224i"></script>
-<script src="js/model.js?v=20261224i"></script>
-<script src="js/data.js?v=20261224i"></script>
-<script src="js/map.js?v=20261224i"></script>
-<script src="js/model3d.js?v=20261224i"></script>
-<script src="js/app.js?v=20261224i"></script>
+<script src="data/resorts.js?v=20261224l"></script>
+<script src="data/stations.js?v=20261224l"></script>
+<script src="data/snapshot.js?v=20261224l"></script>
+<script src="js/model.js?v=20261224l"></script>
+<script src="js/data.js?v=20261224l"></script>
+<script src="js/map.js?v=20261224l"></script>
+<script src="js/model3d.js?v=20261224l"></script>
+<script src="js/app.js?v=20261224l"></script>
 <script>
   // Opened on its own, or from inside a zip: say so instead of waiting forever.
   if (typeof RESORTS === 'undefined' || typeof STATIONS === 'undefined' || typeof SNAPSHOT === 'undefined' || !window.SnowModel || !window.SnowData || !window.SnowMap || !window.Mountain3D || !window.maplibregl || !window.mlcontour) {

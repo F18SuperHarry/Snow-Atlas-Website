@@ -112,7 +112,9 @@ details{padding:12px 0;font-size:14.5px}summary{cursor:pointer;font-size:15.5px}
 .actions{display:flex;gap:8px;margin-top:14px}
 .btn{flex:1;text-align:center;padding:8px;border:1px solid var(--ink);background:none;color:var(--ink);text-decoration:none;line-height:1.2}
 .btn:hover{background:var(--paper2)}.btn.p{background:var(--ox);color:var(--paper)}.btn.p:hover{background:#742519}
-.actual{display:flex;gap:8px;align-items:center;font-size:15px;margin-top:6px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}.two dl{margin:0;padding:8px 10px 4px;border:1px solid var(--rule);border-top:4px solid var(--ox)}.two .natural{border-top-color:#4a7fa5}.two h4{margin:0 0 6px;font-size:15px;line-height:1.2}.two dl div{margin:0 0 6px}.two dt{font-size:13.5px;color:var(--ink2)}.two dd{margin:0;font-weight:700;font-size:16px;line-height:1.2;font-variant-numeric:lining-nums}.two dd small{font-weight:400;font-size:13px;color:var(--ink2)}
+.seg.src{margin-top:8px}
+.actual{flex-wrap:wrap;display:flex;gap:8px;align-items:center;font-size:15px;margin-top:6px}
 .actual input{width:64px;height:30px;border:1px solid var(--ink);background:#fbf4e1;font:inherit;padding:0 6px;border-radius:0}
 
 #time{left:340px;right:22px;bottom:22px;height:96px;display:grid;grid-template-columns:44px 158px 1fr;gap:16px;align-items:center;padding:8px 20px}

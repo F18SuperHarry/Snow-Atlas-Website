@@ -38,10 +38,10 @@
       best: { min: 'Best score of at least', help: 'Each mountain’s highest score from today to the end of the forecast. The list says which day. Days more than a week out are rough.' }
     }, max: 100, cap: 'Color shows how good the skiing should be. Rain, thaw, ice and wind pull a mountain down.' },
     snow: { t: 'Snowfall', kind: 'mound', ramp: SNOW, unit: '″', subs: [['1', '24 hours'], ['3', '3 days'], ['7', '7 days']], sub: '3', help: 'Snow that fell in the days ending on the chosen date.', cap: 'Taller hills mean more snowfall.' },
-    forecast: { t: 'Predicted snow by date', kind: 'mound', ramp: SNOW, unit: '″', subs: [['total', 'In total'], ['day', 'That day'], ['net', 'After melt']], sub: 'total', help: '', cap: '' },
-    base: { t: 'Base depth', kind: 'mound', ramp: SNOW, unit: '″', help: 'Snow on the ground at the bottom of the lifts, including man-made.', cap: 'Taller hills mean a deeper base.' },
-    summit: { t: 'Summit depth', kind: 'mound', ramp: SNOW, unit: '″', help: 'Snow on the ground at the top of the mountain.', cap: 'Taller hills mean a deeper summit.' },
-    trails: { t: 'Trails open', kind: 'mound', ramp: TRAIL, unit: '%', max: 100, help: 'Estimated from depth and snowmaking. Open a mountain to enter the official count.', cap: 'Taller hills have more of their trails open.' },
+    forecast: { t: 'Predicted snow by date', kind: 'mound', ramp: SNOW, unit: '″', subs: [['total', 'In total'], ['day', 'That day'], ['net', 'After melt']], sub: 'total', src: 'nat', help: '', cap: '' },
+    base: { t: 'Base depth', kind: 'mound', ramp: SNOW, unit: '″', src: 'all', help: '', cap: 'Taller hills mean a deeper base.' },
+    summit: { t: 'Summit depth', kind: 'mound', ramp: SNOW, unit: '″', src: 'all', help: '', cap: 'Taller hills mean a deeper summit.' },
+    trails: { t: 'Trails open', kind: 'mound', ramp: TRAIL, unit: '%', max: 100, src: 'all', help: 'Estimated from depth and snowmaking. Open a mountain to enter the official count.', cap: 'Taller hills have more of their trails open.' },
     woods: { t: 'Snow vs. dirt', subs: [['grade', 'Snowy grade'], ['dirt', 'Dirt overall'], ['depth', 'Woods depth'], ['quality', 'Woods quality'], ['wdirt', 'Woods dirt'], ['tdirt', 'Trail dirt']], sub: 'grade', views: {
       grade: { kind: 'heat', ramp: GRADE, unit: '', max: 100, less: false, min: 'Grade score of at least', help: 'How snowy the whole place is, not just the trails. A is deep white woods, F is mostly bare ground.', cap: 'Blue is snowy, brown is bare. The score counts ground covered, depth in the woods and fresh snow.' },
       dirt: { kind: 'mound', ramp: DIRT, unit: '%', max: 100, less: true, min: 'Dirt of no more than', help: 'Share of all the ground showing through, woods and trails together. The rest is snow.', cap: 'Taller, browner hills mean more dirt.' },
@@ -65,6 +65,14 @@
   MODES.plain = { t: 'Just the map', kind: 'plain', ramp: DROP, unit: '', max: 100, help: 'The raised land, contour lines and mountain names, nothing else. Click a mountain to see it in 3D. Pick any view above to bring everything back.', cap: '' };
   const FHELP = { total: ['All the snow expected from tomorrow through the chosen date.', 'Taller hills mean more snow on the way.'], day: ['Snow expected on the chosen date alone.', 'Taller hills mean more snow that day.'], net: ['How much deeper the snow will be than today, after rain, warmth and settling.', 'Flat ground means no gain, or a loss.'] };
 
+  // views that can count natural snow alone, or natural snow plus what the snow guns make
+  const SRC = [['nat', 'Natural only'], ['all', 'With snowmaking']], SHELP = {
+    forecast: { nat: 'Only snow falling from the sky.', all: 'Falling snow plus what the snow guns should add to the trails when it is cold enough.' },
+    base: { nat: 'Natural snow on the ground at the bottom of the lifts. Nothing from snow guns.', all: 'Snow on the trails at the bottom of the lifts, natural and man-made together.' },
+    summit: { nat: 'Natural snow on the ground at the top of the mountain. Nothing from snow guns.', all: 'Snow on the trails at the top of the mountain, natural and man-made together.' },
+    trails: { nat: 'Trails that natural snow alone could open.', all: 'Estimated from natural snow and snowmaking. Open a mountain to enter the official count.' } };
+  const natural = mode => MODES[mode].src === 'nat';
+
   const ui = { mode: 'quality', day: 0, sort: 'best', sel: null, ikon: false, bonus: true, open: false, dist: 100, min: 0, saved: store.get('saved', []), fair: false, savedOnly: false, state: '', good: '', drop: 0, home: store.get('home', null),   // null until the visitor sets one
     actual: store.get('actual', {}) };
   let map, now, evals = [], cache = new Map(), maxes = {}, bests = null, shown = [];
@@ -82,6 +90,14 @@
   const goodFor = (r, g) => !g || (g === 'easy' ? r.d[0] >= 4 && share(r, [0]) >= 0.33 : g === 'hard' ? r.d[2] + r.d[3] >= 8 && share(r, [2, 3]) >= 0.4 : g === 'woods' ? r.gl > 0 : r.nt > 0);
   const fair = e => e.rain[0] < 1 && e.baseHi < 3 && e.ice < 35;
   const actualFor = r => { const a = ui.actual[r.n + r.s]; return a && a.date === D.add(D.start, ui.day) ? a : null; };
+  /** Inches the snow guns should add to the trails at mid-mountain, from day a through day b. */
+  const made = (i, a, b) => { let t = 0; for (let j = a; j <= b; j++) t += Math.max(0, evalDay(j)[i].man[1] - evalDay(j - 1)[i].man[1]); return t * IN; };
+  /** The same day with no snow guns anywhere. */
+  let bare = new Map();
+  function noGuns(day) {
+    if (!bare.has(day)) bare.set(day, RESORTS.map((r, i) => M.evaluate(Object.assign({}, r, { m: 0 }), D.days[i].map(d => Object.assign({}, d, { st: d.st.map(s => Object.assign({}, s, { man: 0 })) })), day, D.cal[i], now)));
+    return bare.get(day);
+  }
   function value(mode, i, e, day, sub) {
     const r = RESORTS[i];
     switch (mode) {
@@ -89,12 +105,12 @@
       case 'weather': return sub === 'rain' ? e.rain[0] / 25.4 : sub === 'high' ? e.baseHi * 1.8 + 32 : sub === 'wind' ? e.gust * 0.621 : e.ice;
       case 'snow': return ({ 1: e.s1, 3: e.s3, 7: e.s7 })[sub] * IN;
       case 'forecast':
-        if (sub === 'day') return e.snow[1] * IN;
-        if (sub === 'net') return (e.mid - evalDay(now)[i].mid) * IN;
-        { let t = 0; for (let j = now + 1; j <= day; j++) t += D.days[i][j].s[1]; return t * IN; }
-      case 'base': return e.base * IN;
-      case 'summit': return e.summit * IN;
-      case 'trails': { const a = day === ui.day && actualFor(r); return a ? Math.min(100, a.n / a.of * 100) : e.openF * 100 * (e.closed ? 0 : 1); }
+        if (sub === 'net') { const n = evalDay(now)[i]; return (e.nat[1] - n.nat[1] + (natural(mode) ? 0 : e.man[1] - n.man[1])) * IN; }
+        if (sub === 'day') return e.snow[1] * IN + (natural(mode) || day < 1 ? 0 : made(i, day, day));
+        { let t = 0; for (let j = now + 1; j <= day; j++) t += D.days[i][j].s[1]; return t * IN + (natural(mode) ? 0 : made(i, now + 1, day)); }
+      case 'base': { if (natural(mode)) return e.nat[0] * IN; const a = day === ui.day && actualFor(r); return a && a.base != null ? a.base : e.base * IN; }
+      case 'summit': return (natural(mode) ? e.nat[2] : e.summit) * IN;
+      case 'trails': { if (natural(mode)) { const n = noGuns(day)[i]; return n.closed ? 0 : n.openF * 100; } const a = day === ui.day && actualFor(r); return a ? Math.min(100, a.n / a.of * 100) : e.openF * 100 * (e.closed ? 0 : 1); }
       case 'woods': { const g = e.woods; return { grade: g.snowy, dirt: g.dirt, depth: g.depth * IN, quality: g.quality, wdirt: g.woodsDirt, tdirt: g.trailDirt }[sub]; }
       default: return drop(r);
     }
@@ -102,7 +118,7 @@
   /** Top of the scale is fixed across every date, so hills can be compared as the slider moves. */
   function scaleMax(mode, sub) {
     if (MODES[mode].max) return MODES[mode].max;
-    const k = mode + sub; if (maxes[k]) return maxes[k];
+    const k = mode + sub + (MODES[mode].src || ''); if (maxes[k]) return maxes[k];
     const all = [];
     for (let d = mode === 'forecast' ? now + 1 : Math.max(0, now - 7); d <= D.horizon(); d++) evalDay(d).forEach((e, i) => { all.push(value(mode, i, e, d, sub)); });
     all.sort((a, b) => a - b);
@@ -110,7 +126,7 @@
     return maxes[k] = [4, 6, 8, 12, 16, 20, 24, 32, 40, 48, 60, 72, 80, 96, 120, 160, 200, 240, 320].find(x => x >= top) || Math.ceil(top / 80) * 80;
   }
   const fmt = (v, mode) => mode === 'woods' && MODES.woods.sub === 'grade' ? `${letter(v)} ${Math.round(v)}` : MODES[mode].views && MODES[mode].unit && MODES[mode].unit !== '″' ? Math.round(v) + MODES[mode].unit : mode === 'quality' || mode === 'woods' && MODES.woods.sub === 'quality' ? String(Math.round(v)) : mode === 'trails' ? Math.round(v) + '%' : mode === 'topo' ? num(v) + ' ft' : (v < 0 && v > -0.5 ? '0' : v > 0 && v < 0.95 ? (v < 0.1 ? '0' : v.toFixed(1)) : Math.round(v)) + '″';
-  const count = o => { const a = actualFor(o.r), e = evals[o.i]; return a ? `${a.n} of ${a.of} open` : e.closed ? 'Likely closed' : `About ${e.runs} of ${o.r.r} open`; };
+  const count = o => { const nat = ui.mode === 'trails' && natural('trails'), a = !nat && actualFor(o.r), e = nat ? noGuns(ui.day)[o.i] : evals[o.i]; return a ? `${a.n} of ${a.of} open (official)` : e.closed ? 'Likely closed' : `About ${e.runs} of ${o.r.r} open`; };
   const rgb = c => '#' + c.map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
   const colorOf = (v, mode, mx) => { const R = MODES[mode].ramp; return rgb(R[Math.max(0, Math.min(R.length - 1, Math.floor(v / mx * R.length)))]); };
   const word = q => q >= 80 ? 'Excellent' : q >= 65 ? 'Very good' : q >= 50 ? 'Good' : q >= 35 ? 'Fair' : q >= 15 ? 'Poor' : 'Not worth the trip';
@@ -162,8 +178,9 @@
       const m = MODES[k], on = k === ui.mode, b = el(`<button class="mode" role="radio" aria-checked="${on}"><svg viewBox="0 0 28 22" aria-hidden="true">${ICON[k]}</svg><span>${m.t}</span></button>`);
       b.onclick = () => setMode(k); box.append(b);
       if (on) {
-        const s = el(`<div class="sub"><p>${k === 'forecast' ? FHELP[m.sub][0] : m.help}</p></div>`);
+        const s = el(`<div class="sub"><p>${(k === 'forecast' ? FHELP[m.sub][0] + ' ' : '') + (m.src ? SHELP[k][m.src] : m.help)}</p></div>`);
         if (m.subs) { const g = el(`<div class="seg${m.subs.length > 3 ? ' grid' : ''}"></div>`); m.subs.forEach(([v, t]) => { const x = el(`<button aria-pressed="${m.sub === v}">${t}</button>`); x.onclick = () => { setSub(m, v); if (m.views) { ui.min = 0; $('#f-min').value = 0; } modesUI(); draw(true); }; g.append(x); }); s.append(g); }
+        if (m.src) { const g = el('<div class="seg src" role="group" aria-label="Which snow to count"></div>'); SRC.forEach(([v, t]) => { const x = el(`<button aria-pressed="${m.src === v}">${t}</button>`); x.onclick = () => { m.src = v; modesUI(); draw(true); }; g.append(x); }); s.append(g); }
         box.append(s);
       }
     }
@@ -275,6 +292,20 @@
       ${s > .05 ? `<rect x="${x + 3}" y="${y0 - h}" width="${cw - 6}" height="${h}" fill="#517f9f" stroke="#36271a" stroke-width=".7"/>` : ''}${r > .02 ? `<rect x="${x + 3}" y="${y0}" width="${cw - 6}" height="${rh}" fill="#b0523c" stroke="#36271a" stroke-width=".7"/>` : ''}
       <text x="${x + cw / 2}" y="${y0 - h - 4}" text-anchor="middle" font-size="12.5" font-weight="700">${lab}</text><text x="${x + cw / 2}" y="117" text-anchor="middle" font-size="11.5" ${d.hi > 1 ? 'style="fill:#8c2f22"' : ''}>${F(d.hi)}°</text><text x="${x + cw / 2}" y="132" text-anchor="middle" font-size="11">${'SMTWTFS'[dateOf(a + k).getDay()]}</text><text x="${x + cw / 2}" y="145" text-anchor="middle" font-size="11">${dateOf(a + k).getDate()}</text></g>`; }).join('')}<path d="M0 ${y0}H${W}" stroke="#36271a"/></svg>`;
   }
+  /** What the resort has on its trails, beside what nature put on the ground around it. */
+  function reportHTML(r, e, a, i) {
+    const row = (t, v, s) => `<div><dt>${t}</dt><dd>${v}${s ? ` <small>${s}</small>` : ''}</dd></div>`, L = r.lf || [0, 0, 0], lifts = L[0] + L[1] + L[2], web = r.w && /^https?:\/\//.test(r.w) ? r.w : null;
+    return `<h3>Resort report and natural snow</h3><div class="two">
+      <dl class="resort"><h4>At the resort</h4>
+        ${a ? row('Trails open', `${a.n} of ${a.of}`, 'official') : e.closed ? row('Trails open', 'Likely closed', `${r.r} mapped`) : row('Trails open', `About ${e.runs} of ${r.r}`, 'estimate')}
+        ${a && a.base != null ? row('Base on trails', a.base + '″', 'official') : row('Base on trails', inch(e.base) + '″', 'estimate')}
+        ${row('Summit trails', inch(e.summit) + '″', 'estimate')}${r.m > 0.1 && ui.day < D.horizon() ? row('Snowmaking ahead', '+' + inch(made(i, ui.day + 1, Math.min(D.horizon(), ui.day + 7)) / IN) + '″', 'next 7 days') : ''}${lifts ? row('Lifts', lifts, 'in total') : ''}</dl>
+      <dl class="natural"><h4>Natural snow in the area</h4>
+        ${row('At the base', inch(e.nat[0]) + '″')}${row('At the summit', inch(e.nat[2]) + '″')}
+        ${row('Fell in 3 days', inch(e.s3) + '″')}${row('Fell in 7 days', inch(e.s7) + '″')}</dl></div>
+      <p class="note">The resort side includes man-made snow. The natural side does not. ${web ? `<a href="${esc(web)}" target="_blank" rel="noopener noreferrer">Check the resort’s own report</a>, then enter its numbers here:` : 'If you know the resort’s own numbers, enter them here:'}</p>
+      <form class="actual"><label>Trails open <input name="n" type="number" min="0" max="999" required value="${a ? a.n : ''}"></label><label>of <input name="of" type="number" min="1" max="999" required aria-label="Total trails" value="${a ? a.of : r.r}"></label><label>Base, inches <input name="base" type="number" min="0" max="400" value="${a && a.base != null ? a.base : ''}"></label><button class="link">Save for this day</button>${a ? '<button type="button" class="link undo">Undo</button>' : ''}</form>`;
+  }
   /** Nearby snow stations: the last real reading, then what each should read on the chosen day and after. */
   function stationsHTML(i) {
     const L = D.stations(i); if (!L.length) return '';
@@ -290,16 +321,14 @@
     box.innerHTML = `<button class="x" aria-label="Close">×</button><h2>${esc(r.n)}</h2><button class="link save" aria-pressed="${isSaved(r)}">${isSaved(r) ? '★ Saved' : '☆ Save'}</button><p class="where">${STATE[r.s]}${ui.home ? ' · ' + away(mi) : ''}${ik(r)}</p>
       <div class="score"><b>${e.q}</b><p><strong>${word(e.q)}</strong> for ${ui.day === now ? 'today' : nice(ui.day)}.<br>${outlook(i)}</p></div>
       ${mountainSVG(r, e)}
-      <dl class="facts"><div><dt>Trails open${a ? '' : ' (estimate)'}</dt><dd>${a ? `${a.n} of ${a.of}` : e.closed ? 'Likely closed' : `${Math.round(e.openF * 100)}% <small>about ${e.runs} of ${r.r} mapped</small>`}</dd></div>
-      <div><dt>Snow, last 3 days</dt><dd>${inch(e.s3)}″ <small>7 days ${inch(e.s7)}″</small></dd></div>
-      <div><dt>Temperature</dt><dd>${F(e.lo)}° to ${F(e.hi)}°F</dd></div><div><dt>Daytime gusts</dt><dd>${Math.round(e.gust * .621)} mph</dd></div></dl>
+      ${reportHTML(r, e, a, i)}
+      <dl class="facts"><div><dt>Temperature</dt><dd>${F(e.lo)}° to ${F(e.hi)}°F</dd></div><div><dt>Daytime gusts</dt><dd>${Math.round(e.gust * .621)} mph</dd></div></dl>
       ${daysHTML(i)}
       ${groundHTML(e)}
       <h3>Snow and rain ahead</h3>${forecastSVG(i)}<p class="note">Inches of snow at mid-mountain, with rain at the base below the line in red. Temperatures are daily highs. Click a day to move the map.</p>
       ${factsHTML(r)}
       ${stationsHTML(i)}
       <h3>What makes the score</h3><div class="bars">${P.map(([t, v]) => `<span>${t}</span><i style="--v:${Math.round(v * 100)}%" title="${Math.round(v * 100)} of 100"></i>`).join('')}</div>
-      <h3>Know the real trail count?</h3><form class="actual"><input name="n" type="number" min="0" max="999" required aria-label="Trails open" value="${a ? a.n : ''}"> of <input name="of" type="number" min="1" max="999" required aria-label="Total trails" value="${a ? a.of : ''}"><button class="link">Save for this day</button>${a ? '<button type="button" class="link undo">Undo</button>' : ''}</form>
       <p class="note">${o ? `Depth checked against ${c.n} nearby station${c.n > 1 ? 's' : ''}. Closest match: ${esc(o.name)}, ${inch(o.cm)}″ on the ground at ${num(o.elev * FT)} ft, ${Math.max(1, Math.round(o.km * .621))} mi away.` : 'No snow station is close enough to check this depth, so it comes from the weather model alone.'}</p>
       <div class="actions"><button class="btn p fly">See the mountain in 3D</button>${web ? `<a class="btn" href="${esc(web)}" target="_blank" rel="noopener noreferrer">Official site</a>` : ''}</div>`;
     box.hidden = false; $('#right').hidden = true; box.scrollTop = y;
@@ -308,7 +337,7 @@
     box.querySelector('.save').onclick = () => { const k = key(r); ui.saved = isSaved(r) ? ui.saved.filter(x => x !== k) : ui.saved.concat(k); store.set('saved', ui.saved); draw(); };
     box.querySelectorAll('[data-day]').forEach(b => b.onclick = () => setDay(+b.dataset.day));
     box.querySelector('.fly').onclick = () => close3D(i);
-    box.querySelector('form').onsubmit = ev => { ev.preventDefault(); const f = ev.target, n = +f.n.value, of = +f.of.value; if (n > of) { f.n.setCustomValidity('More trails open than exist'); f.n.reportValidity(); f.n.oninput = () => f.n.setCustomValidity(''); return; } ui.actual[r.n + r.s] = { n, of, date: D.add(D.start, ui.day) }; store.set('actual', ui.actual); draw(); };
+    box.querySelector('form').onsubmit = ev => { ev.preventDefault(); const f = ev.target, n = +f.n.value, of = +f.of.value; if (n > of) { f.n.setCustomValidity('More trails open than exist'); f.n.reportValidity(); f.n.oninput = () => f.n.setCustomValidity(''); return; } ui.actual[r.n + r.s] = { n, of, base: f.base.value === '' ? null : +f.base.value, date: D.add(D.start, ui.day) }; store.set('actual', ui.actual); draw(); };
     const u = box.querySelector('.undo'); if (u) u.onclick = () => { delete ui.actual[r.n + r.s]; store.set('actual', ui.actual); draw(); };
   }
   const wide = () => innerWidth > 900;
@@ -356,7 +385,7 @@
   const hint = t => { const h = $('#hint'); h.hidden = !t; h.textContent = t || ''; };
 
   // ---------- start ----------
-  function reset() { now = D.now; cache.clear(); maxes = {}; bests = null; }
+  function reset() { now = D.now; cache.clear(); maxes = {}; bests = null; bare = new Map(); }
   function country(d) {
     const p = pad(), w = innerWidth - p.left - p.right - 20;
     SnowMap.fly({ center: [-96.2, wide() ? 38.6 : 37.5], zoom: Math.max(2.1, Math.log2(w * 360 / (58 * 512)) + 0.1), pitch: 48, bearing: 0, duration: d, padding: p }, 500);
@@ -366,7 +395,7 @@
 
   function close3D(i) {
     const p = pad(), r = RESORTS[i]; if (wide()) p.bottom += 90;
-    SnowMap.fly({ center: r.m, zoom: Mountain3D.zoomFor(r.h, r.c[1], Math.min(innerWidth - p.left - p.right, (innerHeight - p.top - p.bottom) * 1.5)), pitch: 62, bearing: r.b, duration: 3200, padding: p }, r.lo + (r.hi - r.lo) * 0.4);
+    SnowMap.fly({ center: r.mc, zoom: Mountain3D.zoomFor(r.h, r.c[1], Math.min(innerWidth - p.left - p.right, (innerHeight - p.top - p.bottom) * 1.5)), pitch: 62, bearing: r.b, duration: 3200, padding: p }, r.lo + (r.hi - r.lo) * 0.4);
   }
   /** Move the map to the chosen state or region. */
   function frame() {

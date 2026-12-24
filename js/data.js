@@ -1,7 +1,7 @@
 /* Weather + measured depth. Starts from the bundled snapshot, then refreshes from public APIs. */
 (function () {
   'use strict';
-  const M = SnowModel, DAY = 864e5, KEY = 'snowatlas-v1', HIST = 24;
+  const M = SnowModel, DAY = 864e5, KEY = 'snowatlas-v2', HIST = 24;
   const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const diff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
   const add = (s, n) => new Date(Date.parse(s) + n * DAY).toISOString().slice(0, 10);
