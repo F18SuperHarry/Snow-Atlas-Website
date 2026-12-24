@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snow Atlas of the United States</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='4' fill='%23f0e2c0'/%3E%3Cpath d='M3 26 13 8l5 8 3-4 8 14z' fill='%233a2a1c'/%3E%3Cpath d='m13 8-4 7 3-1 2 2 2-3z' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap">
+<link rel="stylesheet" href="lib/maplibre-gl.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="map" aria-label="3D map of United States ski areas"></div>
+<div class="paper" aria-hidden="true"></div>
+<div class="neatline" aria-hidden="true"></div>
+
+<aside id="left" class="sheet">
+  <header>
+    <h1>Snow Atlas</h1>
+    <p id="status" role="status">Unrolling the map…</p>
+  </header>
+  <div class="scroll">
+    <section>
+      <h2>Show on the map</h2>
+      <div id="modes" role="radiogroup" aria-label="Map layer"></div>
+    </section>
+    <section id="legend"></section>
+    <section>
+      <h2>Your home</h2>
+      <form id="home-form"><input id="home-in" type="text" maxlength="80" placeholder="Town, state or ZIP code" aria-label="Your home town or ZIP code" autocomplete="off"><button class="btn">Set</button></form>
+      <p class="home"><span id="home-name" role="status"></span> <button id="set-home" class="link">Pick on the map</button><button id="reset-home" class="link" hidden>Remove</button></p>
+    </section>
+    <section>
+      <h2>Narrow the mountains</h2>
+      <label class="check"><input type="checkbox" id="f-ikon"><span>Ikon Pass mountains only</span></label>
+      <label class="check" id="ikon-sub" hidden><input type="checkbox" id="f-bonus" checked><span>Include 2-day bonus mountains</span></label>
+      <label class="check"><input type="checkbox" id="f-open"><span>Hide mountains likely closed</span></label>
+      <div class="range"><label for="f-dist">Distance from home</label><output id="o-dist"></output>
+        <input type="range" id="f-dist" min="0" max="100" value="100"></div>
+      <div class="range"><label for="f-min" id="l-min">At least</label><output id="o-min"></output>
+        <input type="range" id="f-min" min="0" max="100" value="0"></div>
+      <button id="clear" class="link" hidden>Clear filters</button>
+    </section>
+    <details id="about">
+      <summary>Where the numbers come from</summary>
+      <p><b>Forecast:</b> Open-Meteo hourly temperature, precipitation and wind for each mountain, up to 15 days ahead. After two days it averages the US and European models, because one model alone often overdoes a distant storm.</p>
+      <p><b>Depth:</b> a snowpack model run hour by hour at base, middle and summit. It handles snow, rain, melting, settling and snowmaking, and is corrected against depths measured at nearby NOAA and USDA SNOTEL stations.</p>
+      <p><b>Trails open is an estimate</b> from depth and snowmaking, not the resort’s own count. Open a mountain to check its official report or type in the real number.</p>
+      <p><b>Snow vs. dirt is an estimate</b> too. Woods use natural snow only, less what branches catch: about 15% in the East and 28% in the West. Dirt comes from depth, since thin snow leaves more ground showing. Overall counts woods as three quarters of the area.</p>
+      <p><b>Mountains:</b> OpenSkiMap / OpenStreetMap contributors (ODbL). Trail totals count mapped runs, so they can differ from a resort’s own total. Ikon list: ikonpass.com, 2026–27.</p>
+      <p>Always check the resort and road conditions before you travel.</p>
+    </details>
+  </div>
+</aside>
+<button id="toggle-left" class="chip" aria-expanded="true" aria-controls="left">Filters</button>
+
+<aside id="right" class="sheet">
+  <div class="search"><input id="search" type="search" placeholder="Find a mountain" aria-label="Find a mountain" autocomplete="off"></div>
+  <div id="list-head"><h2 id="list-title"></h2><div class="seg small" id="sort"><button data-s="best" aria-pressed="true">Top</button><button data-s="near" aria-pressed="false">Nearest</button></div></div>
+  <ol id="list" class="scroll"></ol>
+</aside>
+<aside id="detail" class="sheet" hidden aria-label="Mountain details"></aside>
+
+<div id="time" class="sheet">
+  <button id="play" aria-label="Play through the forecast">▶</button>
+  <div class="when"><input type="date" id="date" aria-label="Date"><span id="lead"></span></div>
+  <div class="slide"><input type="range" id="day" aria-label="Day"><div id="ticks" aria-hidden="true"></div></div>
+</div>
+
+<nav id="places" aria-label="Jump to region"></nav>
+<div id="tip" hidden></div>
+<div id="hint" hidden role="status"></div>
+
+<script src="lib/maplibre-gl.js"></script>
+<script src="lib/maplibre-contour.js"></script>
+<script src="data/resorts.js"></script>
+<script src="data/stations.js"></script>
+<script src="data/snapshot.js"></script>
+<script src="js/model.js"></script>
+<script src="js/data.js"></script>
+<script src="js/map.js"></script>
+<script src="js/app.js"></script>
+<script>
+  // Opened on its own, or from inside a zip: say so instead of waiting forever.
+  if (typeof RESORTS === 'undefined' || typeof STATIONS === 'undefined' || typeof SNAPSHOT === 'undefined' || !window.SnowModel || !window.SnowData || !window.SnowMap || !window.maplibregl || !window.mlcontour) {
+    document.getElementById('status').textContent = 'Some of the site’s files are missing. Keep index.html in the snowatlas folder with css, data, js and lib. If this came from a zip, choose Extract All first.';
+    document.body.classList.add('panel');
+  }
+</script>
+</body>
+</html>
