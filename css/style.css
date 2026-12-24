@@ -137,7 +137,7 @@ details{padding:12px 0;font-size:14.5px}summary{cursor:pointer;font-size:15.5px}
 
 /* just the map */
 .plain #right,.plain #time,.plain #legend,.plain .extra,.plain .home-pin{display:none!important}
-.plain #left{bottom:auto;max-height:calc(100% - 44px)}.plain .maplibregl-ctrl-bottom-left{bottom:18px}.plain #model-key{bottom:26px}.plain #places{right:22px}
+.plain #left{bottom:auto;max-height:calc(100% - 44px)}.plain .maplibregl-ctrl-bottom-left{bottom:18px}.plain #model-key{bottom:26px}.plain #model-key small{display:none}.plain #places{right:22px}
 
 @media (max-width:1180px){#places{right:340px}}
 @media (max-width:900px){
