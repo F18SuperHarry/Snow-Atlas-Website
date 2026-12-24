@@ -1,7 +1,9 @@
 /* Weather + measured depth. Starts from the bundled snapshot, then refreshes from public APIs. */
 (function () {
   'use strict';
-  const M = SnowModel, DAY = 864e5, KEY = 'snowatlas-v1', TTL = 3 * 36e5, HIST = 24;
+  const M = SnowModel, DAY = 864e5, KEY = 'snowatlas-v1', TTL = 5 * 36e5,
+    // rebuilt every 3 hours by .github/workflows/weather.yml
+    HOSTED = 'https://raw.githubusercontent.com/hwill1080/Snow-Atlas-Website/weather/weather.json', HIST = 24;
   const ymd = d => new Date(d.getTime() - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10);
   const diff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
   const add = (s, n) => new Date(Date.parse(s) + n * DAY).toISOString().slice(0, 10);
@@ -28,6 +30,18 @@
     return r.json();
   }
 
+  /* Request meter. Open-Meteo allows 10,000 free requests a day and does not say how many are left, so this browser
+     keeps its own count. Each mountain counts once per week of data, the stricter reading of their pricing page.
+     Eight 3-hourly updates are always set aside first. The day turns over at midnight UTC. */
+  const LIMIT = 10000, USE = 'snowatlas-use', weigh = (places, days) => places * Math.max(1, days / 7), ONE = Math.round(weigh(RESORTS.length, 19));
+  const usedToday = () => { try { const u = JSON.parse(localStorage.getItem(USE)); return u && u.day === new Date().toISOString().slice(0, 10) ? u.n : 0; } catch (e) { return spent; } };
+  let spent = 0;
+  const spend = n => { spent = Math.min(LIMIT, usedToday() + n); try { localStorage.setItem(USE, JSON.stringify({ day: new Date().toISOString().slice(0, 10), n: spent })); } catch (e) { /* counted for this visit only */ } };
+  D.budget = () => {
+    const auto = 8 * ONE, used = Math.min(usedToday(), LIMIT - auto), left = LIMIT - auto - used, t = new Date();
+    return { auto: auto / LIMIT, used: used / LIMIT, left: left / LIMIT, presses: Math.floor(left / ONE), resets: Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate() + 1) };
+  };
+
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   /** Open-Meteo allows about 600 location-calls a minute; long gaps need several minutes, so wait and retry. */
   async function patient(url) {
@@ -45,6 +59,7 @@
       const b = RESORTS.slice(i, i + size);
       const q = f => b.map(f).join(',');
       const j = await patient(`https://api.open-meteo.com/v1/forecast?latitude=${q(r => r.c[1])}&longitude=${q(r => r.c[0])}&elevation=${q(r => Math.round((r.lo + r.hi) / 2))}&hourly=temperature_2m,precipitation,wind_gusts_10m&past_days=${P}&forecast_days=16&timezone=auto&models=best_match,ecmwf_ifs025`);
+      spend(weigh(b.length, P + 16));
       j.forEach((w, k) => {
         const h = w.hourly, t0 = h.time[0].slice(0, 10), n = i + k, at = diff(D.start, t0);
         const old = fresh ? [] : D.days[n].slice(0, Math.max(0, at));
@@ -77,19 +92,31 @@
     D.obs = Object.assign(keep, got);
   }
 
+  /** Everything needed to redraw the site later, in the snapshot's format. */
+  D.dump = () => { const cut = Math.max(0, D.now - HIST); return { start: add(D.start, cut), at: D.fetched, days: D.days.map(d => d.slice(cut).map(M.pack)), obs: D.obs }; };
   function save() {
-    const cut = Math.max(0, D.now - HIST);
-    try { localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), start: add(D.start, cut), days: D.days.map(d => d.slice(cut).map(M.pack)), obs: D.obs })); } catch (e) { /* storage full or blocked: live data still works */ }
+    try { localStorage.setItem(KEY, JSON.stringify(D.dump())); } catch (e) { /* storage full or blocked: live data still works */ }
   }
 
   D.init = function () {
     let c = null; try { c = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
     if (c && c.days && c.days.length === RESORTS.length && c.at > (SNAPSHOT.at || 0)) { use(c); D.fetched = c.at; } else { use(SNAPSHOT); D.fetched = SNAPSHOT.at; }
-    return Date.now() - D.fetched < TTL && D.horizon() >= D.now + 14;
+    return D.recent();
+  };
+  D.recent = () => Date.now() - D.fetched < TTL && D.horizon() >= D.now + 14;
+  /** A page left open past midnight moves on to the new day. */
+  D.tick = () => { const t = ymd(new Date()); if (t === D.today) return false; D.today = t; D.now = diff(D.start, t); return true; };
+  /** Take the copy the site rebuilds every 3 hours, if it is newer than ours. */
+  D.hosted = async function () {
+    const c = await json(HOSTED + '?t=' + Math.floor(Date.now() / 3e5), { signal: AbortSignal.timeout(20000) });
+    if (!c || !(c.at > D.fetched) || !Array.isArray(c.days) || c.days.length !== RESORTS.length) return false;
+    D.tick(); use(c); D.fetched = c.at; save(); return true;
   };
   D.refresh = async function () {
+    D.tick();
     const [w, m] = await Promise.allSettled([weather(), measured()]);
     recalibrate();
+    if (w.status === 'rejected' && w.reason.message === 'limit') spend(LIMIT);
     if (w.status === 'fulfilled') { D.fetched = Date.now(); save(); }
     return { weather: w.status === 'fulfilled', stations: m.status === 'fulfilled', why: w.reason && w.reason.message };
   };
