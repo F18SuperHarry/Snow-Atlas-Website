@@ -275,6 +275,14 @@
       ${s > .05 ? `<rect x="${x + 3}" y="${y0 - h}" width="${cw - 6}" height="${h}" fill="#517f9f" stroke="#36271a" stroke-width=".7"/>` : ''}${r > .02 ? `<rect x="${x + 3}" y="${y0}" width="${cw - 6}" height="${rh}" fill="#b0523c" stroke="#36271a" stroke-width=".7"/>` : ''}
       <text x="${x + cw / 2}" y="${y0 - h - 4}" text-anchor="middle" font-size="12.5" font-weight="700">${lab}</text><text x="${x + cw / 2}" y="117" text-anchor="middle" font-size="11.5" ${d.hi > 1 ? 'style="fill:#8c2f22"' : ''}>${F(d.hi)}°</text><text x="${x + cw / 2}" y="132" text-anchor="middle" font-size="11">${'SMTWTFS'[dateOf(a + k).getDay()]}</text><text x="${x + cw / 2}" y="145" text-anchor="middle" font-size="11">${dateOf(a + k).getDate()}</text></g>`; }).join('')}<path d="M0 ${y0}H${W}" stroke="#36271a"/></svg>`;
   }
+  /** Nearby snow stations: the last real reading, then what each should read on the chosen day and after. */
+  function stationsHTML(i) {
+    const L = D.stations(i); if (!L.length) return '';
+    const first = Math.max(ui.day, now), ks = [...new Set([first, first + 3, first + 7].map(k => Math.min(k, D.horizon())))], md = k => nice(k, { month: 'short', day: 'numeric' });
+    return `<h3>Snow stations nearby</h3><table class="stn"><thead><tr><th>Station</th><th>Measured</th>${ks.map(k => `<th>${k === now ? 'Today' : md(k)}</th>`).join('')}</tr></thead><tbody>${L.map(s =>
+      `<tr><td>${esc(s.name)}<small>${num(s.elev * FT)} ft, ${Math.max(1, Math.round(s.km * .621))} mi</small></td><td><b>${inch(s.cm)}″</b><small>${s.from === now ? 'today' : md(s.from)}</small></td>${ks.map(k => { const v = s.on(k); return `<td>${v == null ? '–' : inch(v) + '″'}</td>`; }).join('')}</tr>`).join('')}</tbody></table>
+      <p class="note">Measured is the real reading. The other columns predict what the station will read, from that reading plus expected snow and melting. A dash means it has already been measured. Predictions more than a week out are a rough guide.</p>`;
+  }
   function detail() {
     const i = ui.sel, r = RESORTS[i], e = evals[i], c = D.cal[i], box = $('#detail'), mi = miles(ui.home, r), a = actualFor(r), y = box.scrollTop;
     const P = [['Snow base', e.parts.cover], ['Open terrain', e.parts.terrain], ['Fresh snow', e.parts.fresh], ['Surface', e.parts.surface], ['Weather', e.parts.weather], ['Mountain size', e.parts.size]];
@@ -289,6 +297,7 @@
       ${groundHTML(e)}
       <h3>Snow and rain ahead</h3>${forecastSVG(i)}<p class="note">Inches of snow at mid-mountain, with rain at the base below the line in red. Temperatures are daily highs. Click a day to move the map.</p>
       ${factsHTML(r)}
+      ${stationsHTML(i)}
       <h3>What makes the score</h3><div class="bars">${P.map(([t, v]) => `<span>${t}</span><i style="--v:${Math.round(v * 100)}%" title="${Math.round(v * 100)} of 100"></i>`).join('')}</div>
       <h3>Know the real trail count?</h3><form class="actual"><input name="n" type="number" min="0" max="999" required aria-label="Trails open" value="${a ? a.n : ''}"> of <input name="of" type="number" min="1" max="999" required aria-label="Total trails" value="${a ? a.of : ''}"><button class="link">Save for this day</button>${a ? '<button type="button" class="link undo">Undo</button>' : ''}</form>
       <p class="note">${o ? `Depth checked against ${c.n} nearby station${c.n > 1 ? 's' : ''}. Closest match: ${esc(o.name)}, ${inch(o.cm)}″ on the ground at ${num(o.elev * FT)} ft, ${Math.max(1, Math.round(o.km * .621))} mi away.` : 'No snow station is close enough to check this depth, so it comes from the weather model alone.'}</p>
@@ -450,21 +459,25 @@
   }
   /** How many presses of Refresh weather are left today. */
   function meter() {
-    const b = D.budget(), n = b.presses, pc = Math.round(b.left * 100), m = $('#meter');
-    m.hidden = false; $('#refresh').disabled = !n;
+    const b = D.budget(), n = b.presses, pc = Math.round(b.left * 100), m = $('#meter'), s = D.readToday();
+    m.hidden = false; $('#refresh').textContent = n ? 'Refresh weather' : 'Refresh snow stations';
     m.innerHTML = `<div class="use" aria-hidden="true"><i style="width:${pc}%"></i></div>
-      <p>${n ? `<b>${n} refresh${n > 1 ? 'es' : ''} left today</b> (${pc}%)` : `<b>No refreshes left today.</b> More at ${new Date(b.resets).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`}</p>`;
+      <p>${n ? `<b>${n} refresh${n > 1 ? 'es' : ''} left today</b> (${pc}%)` : `<b>No weather refreshes left today.</b> More at ${new Date(b.resets).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}. Snow stations can still refresh.`}</p>
+      <p>${s ? `${s} snow stations have reported today` : 'No snow stations have reported yet today'}</p>`;
   }
-  /** Weather changes only when Refresh weather is pressed. */
+  let stationsAt = 0;
+  /** Weather and station readings change only when the button is pressed. Station readings do not use up a refresh. */
   async function update() {
-    const say = t => { $('#status').textContent = t; }, b = $('#refresh'); if (b.disabled) return;
-    if (Date.now() - D.fetched < 10 * 6e4) return say('Already up to date. Weather from ' + clock(D.fetched));
-    b.disabled = true; b.textContent = 'Refreshing…'; say('Getting the newest weather…');
+    const say = t => { $('#status').textContent = t; }, b = $('#refresh'), soonAgo = t => Date.now() - t < 10 * 6e4; if (b.disabled) return;
+    const weather = !soonAgo(D.fetched) && D.budget().presses > 0;
+    if (!weather && soonAgo(stationsAt)) return say('Already up to date. Weather from ' + clock(D.fetched));
+    b.disabled = true; b.textContent = 'Refreshing…'; say(weather ? 'Getting the newest weather and station readings…' : 'Getting the newest station readings…');
     try {
-      const r = await D.refresh(); redraw();
-      say(r.weather ? 'Updated ' + clock(D.fetched) : `Weather service ${r.why === 'limit' ? 'has reached its daily limit' : r.why === 'busy' ? 'is busy' : 'unreachable'}. Showing ${clock(D.fetched)}.`);
+      const r = weather ? await D.refresh() : { stations: await D.refreshStations() }; if (r.stations) stationsAt = Date.now(); redraw();
+      const st = r.stations ? '' : ' Snow stations could not be reached.';
+      say((!weather ? (r.stations ? 'Station readings updated. ' : '') + 'Weather from ' + clock(D.fetched) + '.' : r.weather ? 'Updated ' + clock(D.fetched) + (st && '.') : `Weather service ${r.why === 'limit' ? 'has reached its daily limit' : r.why === 'busy' ? 'is busy' : 'unreachable'}. Showing ${clock(D.fetched)}.`) + st);
     } catch (e) { console.error(e); say('Could not update. Showing ' + clock(D.fetched) + '.'); }
-    finally { b.disabled = false; b.textContent = 'Refresh weather'; meter(); }
+    finally { b.disabled = false; meter(); }
   }
   if (typeof maplibregl === 'undefined') trouble('The map software could not load. Check your connection, or turn off ad blockers for this page, then reload.');
   else start().catch(e => { console.error(e); trouble('The map could not start: ' + String(e.message).slice(0, 160)); });

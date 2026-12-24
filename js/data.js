@@ -98,10 +98,21 @@
 
   D.init = function () {
     let c = null; try { c = JSON.parse(localStorage.getItem(KEY)); } catch (e) { }
-    if (c && c.days && c.days.length === RESORTS.length && c.at > (SNAPSHOT.at || 0)) { use(c); D.fetched = c.at; } else { use(SNAPSHOT); D.fetched = SNAPSHOT.at; }
+    if (c && c.days && c.days.length === RESORTS.length && c.at >= (SNAPSHOT.at || 0)) { use(c); D.fetched = c.at; } else { use(SNAPSHOT); D.fetched = SNAPSHOT.at; }
   };
   /** A page left open past midnight moves on to the new day. */
   D.tick = () => { const t = ymd(new Date()); if (t === D.today) return false; D.today = t; D.now = diff(D.start, t); return true; };
+  /** Snow stations near resort i, closest first: last reading, and what each should read on later days. */
+  D.stations = i => STATIONS.near[i].filter(x => STATIONS.s[x[0]] && D.obs[x[0]]).sort((a, b) => a[1] - b[1]).map(([id, km]) => {
+    const [type, name, elev] = STATIONS.s[id], [date, cm] = D.obs[id], from = diff(D.start, date);
+    return { name, elev, km, date, cm, from, on: k => k <= from || from < 0 || !D.days[i][k] ? null : M.stationAhead(RESORTS[i], D.days[i], type, elev, from, k, cm) };
+  });
+  D.readToday = () => Object.values(D.obs).filter(o => o[0] === D.today).length;
+  /** Station readings alone. These come from NOAA and USDA, so they use none of the day's weather requests. */
+  D.refreshStations = async function () {
+    D.tick(); try { await measured(); } catch (e) { return false; }
+    recalibrate(); save(); return true;
+  };
   D.refresh = async function () {
     D.tick();
     const [w, m] = await Promise.allSettled([weather(), measured()]);
