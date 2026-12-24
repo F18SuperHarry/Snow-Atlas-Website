@@ -15,6 +15,8 @@ html,body{margin:0;height:100%;overflow:hidden;background:#dccba3;color:var(--in
 #left{left:22px;top:22px;bottom:22px;width:296px;display:flex;flex-direction:column}
 #left header{padding:16px 20px 10px;border-bottom:1px solid var(--rule);margin:0 4px}
 h1{font:400 36px/1 var(--fell);margin:0;letter-spacing:.01em}
+#refresh{margin:9px 0 0;padding:6px 13px;font:inherit;font-size:15px;color:#f6ecd3;background:var(--ink);border:0;cursor:pointer}#refresh:disabled{opacity:.5;cursor:default}
+#meter{margin-top:7px;font-size:13px;line-height:1.35;color:var(--ink2)}#meter p{margin:4px 0 0}.use{height:8px;border:1px solid var(--ink2);background:#e2d3ac}.use i{display:block;height:100%;background:#5d8a4a}
 #status{margin:6px 0 0;font-size:14px;color:var(--ink2);min-height:19px}
 .scroll{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--rule) transparent}
 #left .scroll{padding:0 20px 16px;margin:0 4px 5px;flex:1}

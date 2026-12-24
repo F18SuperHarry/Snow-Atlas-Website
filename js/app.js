@@ -203,8 +203,9 @@
     $('#date').min = D.add(D.start, a); $('#date').max = D.add(D.start, b);
     $('#ticks').innerHTML = Array.from({ length: b - a + 1 }, (_, k) => `<span data-i="${a + k}" class="${a + k === now ? 'now' : ''} ${(a + k - now) % 3 ? 'odd' : ''}" style="left:${k / (b - a) * 100}%">${a + k === now ? 'Today' : nice(a + k, { weekday: 'short' })}<br>${dateOf(a + k).getDate()}</span>`).join('');
   }
+  let seen = D.today;      // the date on screen, kept when new weather moves the first day
   function time() {
-    $('#date').value = D.add(D.start, ui.day); const n = ui.day - now;
+    seen = $('#date').value = D.add(D.start, ui.day); const n = ui.day - now;
     $('#lead').textContent = n < 0 ? `${-n} day${n < -1 ? 's' : ''} ago` : n === 0 ? 'Today' : `${n} day${n > 1 ? 's' : ''} ahead, ${n <= 3 ? 'reliable' : n <= 7 ? 'fairly reliable' : 'a rough guide only'}`;
     document.querySelectorAll('#ticks span').forEach(s => s.classList.toggle('sel', +s.dataset.i === ui.day));
     $('#day').setAttribute('aria-valuetext', nice(ui.day));
@@ -396,8 +397,8 @@
     if (scrambled()) return trouble(SCRAMBLED);
     const slow = setTimeout(() => trouble('The map is taking a long time. An ad blocker or privacy extension may be blocking it. Try turning extensions off for this page, or open it in a private window.'), 15000);
     D.onprogress = f => { $('#status').textContent = `Catching up on missed weather, ${Math.round(f * 100)}%. This can take a few minutes.`; };
-    const recent = D.init(); const stale = D.horizon() < D.now;
-    if (stale) { $('#status').textContent = 'Fetching this week’s weather…'; const r = await D.refresh(); if (!r.weather) { clearTimeout(slow); $('#status').textContent = 'Could not reach the weather service. Check your connection and reload.'; return; } }
+    D.init();
+    if (D.horizon() < D.now) { $('#status').textContent = 'Fetching this week’s weather…'; const r = await D.refresh(); if (!r.weather) { clearTimeout(slow); $('#status').textContent = 'Could not reach the weather service. Check your connection and reload.'; return; } }
     reset(); ui.day = now;
     const p = PLACES['Whole country'];
     map = await SnowMap.create({ center: [p[0], p[1]], zoom: p[2] - .3, pitch: 20, bearing: 0 });
@@ -436,13 +437,34 @@
     addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (placing) { placing = false; hint(); } else if (ui.sel != null) $('#detail .x').click(); });
     window.App = { ui, setMode, setDay, select, draw, value, evals: () => evals, shown: () => shown };
 
-    if (recent || stale) $('#status').textContent = 'Updated ' + clock(D.fetched);
-    else {
-      $('#status').textContent = 'Showing saved snow, updating…';
-      const lead = ui.day - now, r = await D.refresh();
-      reset(); ui.day = Math.min(D.horizon(), now + lead); timeUI(); draw();
-      $('#status').textContent = r.weather ? 'Updated ' + clock(D.fetched) : `Weather service ${r.why === 'limit' ? 'has reached its daily limit' : r.why === 'busy' ? 'is busy' : 'unreachable'}. Showing ${clock(D.fetched)}.`;
-    }
+    $('#status').textContent = 'Weather from ' + clock(D.fetched);
+    meter(); $('#refresh').hidden = false; $('#refresh').onclick = update;
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) meter(); });
+  }
+
+  /** Show newly loaded weather, staying on the date being looked at. */
+  function redraw() {
+    const today = ui.day === now, date = seen; reset();
+    ui.day = today ? now : Math.max(0, Math.min(D.horizon(), D.diff(D.start, date)));
+    timeUI(); draw(); if (ui.sel != null) detail();
+  }
+  /** How many presses of Refresh weather are left today. */
+  function meter() {
+    const b = D.budget(), n = b.presses, pc = Math.round(b.left * 100), m = $('#meter');
+    m.hidden = false; $('#refresh').disabled = !n;
+    m.innerHTML = `<div class="use" aria-hidden="true"><i style="width:${pc}%"></i></div>
+      <p>${n ? `<b>${n} refresh${n > 1 ? 'es' : ''} left today</b> (${pc}%)` : `<b>No refreshes left today.</b> More at ${new Date(b.resets).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.`}</p>`;
+  }
+  /** Weather changes only when Refresh weather is pressed. */
+  async function update() {
+    const say = t => { $('#status').textContent = t; }, b = $('#refresh'); if (b.disabled) return;
+    if (Date.now() - D.fetched < 10 * 6e4) return say('Already up to date. Weather from ' + clock(D.fetched));
+    b.disabled = true; b.textContent = 'Refreshing…'; say('Getting the newest weather…');
+    try {
+      const r = await D.refresh(); redraw();
+      say(r.weather ? 'Updated ' + clock(D.fetched) : `Weather service ${r.why === 'limit' ? 'has reached its daily limit' : r.why === 'busy' ? 'is busy' : 'unreachable'}. Showing ${clock(D.fetched)}.`);
+    } catch (e) { console.error(e); say('Could not update. Showing ' + clock(D.fetched) + '.'); }
+    finally { b.disabled = false; b.textContent = 'Refresh weather'; meter(); }
   }
   if (typeof maplibregl === 'undefined') trouble('The map software could not load. Check your connection, or turn off ad blockers for this page, then reload.');
   else start().catch(e => { console.error(e); trouble('The map could not start: ' + String(e.message).slice(0, 160)); });
