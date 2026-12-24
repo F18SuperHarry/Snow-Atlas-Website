@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap">
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=20261224b">
 </head>
 <body>
 <div id="map" aria-label="3D map of United States ski areas"></div>
@@ -37,10 +37,17 @@
       <label class="check"><input type="checkbox" id="f-ikon"><span>Ikon Pass mountains only</span></label>
       <label class="check" id="ikon-sub" hidden><input type="checkbox" id="f-bonus" checked><span>Include 2-day bonus mountains</span></label>
       <label class="check"><input type="checkbox" id="f-open"><span>Hide mountains likely closed</span></label>
+      <label class="check"><input type="checkbox" id="f-fair"><span>Skip rain, thaw and ice that day</span></label>
+      <label class="check"><input type="checkbox" id="f-saved"><span>My saved mountains only</span></label>
+      <div class="picks"><label for="f-state">Where</label><select id="f-state"></select>
+        <label for="f-for">Good for</label><select id="f-for"><option value="">Anyone</option><option value="easy">Beginners</option><option value="hard">Experts</option><option value="woods">Skiing in the woods</option><option value="night">Night skiing</option></select></div>
+      <div class="range"><label for="f-drop">Vertical drop of at least</label><output id="o-drop"></output>
+        <input type="range" id="f-drop" min="0" max="4000" step="250" value="0"></div>
       <div class="range"><label for="f-dist">Distance from home</label><output id="o-dist"></output>
         <input type="range" id="f-dist" min="0" max="100" value="100"></div>
       <div class="range"><label for="f-min" id="l-min">At least</label><output id="o-min"></output>
         <input type="range" id="f-min" min="0" max="100" value="0"></div>
+      <label class="check"><input type="checkbox" id="f-3d" checked><span>3D mountains when zoomed in</span></label>
       <button id="clear" class="link" hidden>Clear filters</button>
     </section>
     <details id="about">
@@ -49,6 +56,7 @@
       <p><b>Depth:</b> a snowpack model run hour by hour at base, middle and summit. It handles snow, rain, melting, settling and snowmaking, and is corrected against depths measured at nearby NOAA and USDA SNOTEL stations.</p>
       <p><b>Trails open is an estimate</b> from depth and snowmaking, not the resort’s own count. Open a mountain to check its official report or type in the real number.</p>
       <p><b>Snow vs. dirt is an estimate</b> too. Woods use natural snow only, less what branches catch: about 15% in the East and 28% in the West. Dirt comes from depth, since thin snow leaves more ground showing. Overall counts woods as three quarters of the area.</p>
+      <p><b>3D mountains</b> use real terrain, mapped trails and lifts (OpenStreetMap, via Overture Maps) and satellite tree cover (ESA WorldCover 2021). Trees and lift towers are drawn larger than life. Snow and bare ground on them come from the depth model for the chosen day.</p>
       <p><b>Mountains:</b> OpenSkiMap / OpenStreetMap contributors (ODbL). Trail totals count mapped runs, so they can differ from a resort’s own total. Ikon list: ikonpass.com, 2026–27.</p>
       <p>Always check the resort and road conditions before you travel.</p>
     </details>
@@ -71,20 +79,22 @@
 
 <nav id="places" aria-label="Jump to region"></nav>
 <div id="tip" hidden></div>
+<div id="model-key" class="sheet" hidden role="status"></div>
 <div id="hint" hidden role="status"></div>
 
 <script src="lib/maplibre-gl.js"></script>
 <script src="lib/maplibre-contour.js"></script>
-<script src="data/resorts.js"></script>
-<script src="data/stations.js"></script>
-<script src="data/snapshot.js"></script>
-<script src="js/model.js"></script>
-<script src="js/data.js"></script>
-<script src="js/map.js"></script>
-<script src="js/app.js"></script>
+<script src="data/resorts.js?v=20261224b"></script>
+<script src="data/stations.js?v=20261224b"></script>
+<script src="data/snapshot.js?v=20261224b"></script>
+<script src="js/model.js?v=20261224b"></script>
+<script src="js/data.js?v=20261224b"></script>
+<script src="js/map.js?v=20261224b"></script>
+<script src="js/model3d.js?v=20261224b"></script>
+<script src="js/app.js?v=20261224b"></script>
 <script>
   // Opened on its own, or from inside a zip: say so instead of waiting forever.
-  if (typeof RESORTS === 'undefined' || typeof STATIONS === 'undefined' || typeof SNAPSHOT === 'undefined' || !window.SnowModel || !window.SnowData || !window.SnowMap || !window.maplibregl || !window.mlcontour) {
+  if (typeof RESORTS === 'undefined' || typeof STATIONS === 'undefined' || typeof SNAPSHOT === 'undefined' || !window.SnowModel || !window.SnowData || !window.SnowMap || !window.Mountain3D || !window.maplibregl || !window.mlcontour) {
     document.getElementById('status').textContent = 'Some of the site’s files are missing. Keep index.html in the snowatlas folder with css, data, js and lib. If this came from a zip, choose Extract All first.';
     document.body.classList.add('panel');
   }

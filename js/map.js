@@ -95,7 +95,7 @@
       mound: { type: 'raster-dem', tiles: [tiles('mound')], tileSize: 512, maxzoom: 9, encoding: 'terrarium' },
       tint: { type: 'raster', tiles: [tiles('tint')], tileSize: 512, maxzoom: 9 },
       contours: { type: 'vector', maxzoom: 14, tiles: [demSource.contourProtocolUrl({ multiplier: 3.28084, thresholds: { 2: [1000, 5000], 8: [500, 2500], 10: [200, 1000], 13: [100, 500] }, elevationKey: 'ele', levelKey: 'level', contourLayer: 'contours' })] },
-      grid: { type: 'geojson', data: graticule() }, rings: { type: 'geojson', data: empty }, ringlab: { type: 'geojson', data: empty },
+      trailnames: { type: 'geojson', data: empty }, grid: { type: 'geojson', data: graticule() }, rings: { type: 'geojson', data: empty }, ringlab: { type: 'geojson', data: empty },
       resorts: { type: 'geojson', data: empty, attribution: 'Ski areas: OpenSkiMap · Weather: Open-Meteo · Depths: NOAA, USDA' }
     },
     layers: [
@@ -121,6 +121,9 @@
       { id: 'city', type: 'symbol', source: 'base', 'source-layer': 'place', minzoom: 5, filter: ['match', ['get', 'class'], ['city', 'town'], true, false], layout: { 'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name']], 'text-font': FELL, 'text-size': z(5, 12, 11, 17), 'symbol-sort-key': ['get', 'rank'] }, paint: { 'text-color': '#4a3725', 'text-halo-color': '#ecdeba', 'text-halo-width': 1.4 } },
       { id: 'peak', type: 'symbol', source: 'base', 'source-layer': 'mountain_peak', minzoom: 9, layout: { visibility: 'none', 'text-field': ['concat', '▲ ', ['coalesce', ['get', 'name:en'], ['get', 'name'], ''], '\n', ['to-string', ['get', 'ele_ft']], ' ft'], 'text-font': FELL, 'text-size': 13 }, paint: { 'text-color': '#3c5a78', 'text-halo-color': '#f6ecd3', 'text-halo-width': 1.7 } },
       { id: 'contourlab', type: 'symbol', source: 'contours', 'source-layer': 'contours', minzoom: 7, filter: ['all', ['>', ['get', 'ele'], 0], ['==', ['get', 'level'], 1]], layout: { visibility: 'none', 'symbol-placement': 'line', 'symbol-spacing': 240, 'text-max-angle': 60, 'text-field': ['concat', ['number-format', ['get', 'ele'], {}], ' ft'], 'text-font': FELL, 'text-size': 12.5, 'text-padding': 4 }, paint: { 'text-color': '#5a3420', 'text-halo-color': '#ecdcb4', 'text-halo-width': 1.5 } },
+      { id: 'trailnames', type: 'symbol', source: 'trailnames', minzoom: 11,
+        layout: { 'text-field': ['get', 'n'], 'text-font': ['case', ['==', ['get', 'lift'], 1], ['literal', FELL], ['literal', ALG]], 'text-size': z(11.3, 11.5, 14, 15), 'symbol-sort-key': ['get', 'rank'], 'text-padding': 5, 'text-max-width': 12, 'text-variable-anchor': ['center', 'top', 'bottom'], 'text-letter-spacing': 0.02 },
+        paint: { 'text-color': ['get', 'c'], 'text-halo-color': '#fffaf0', 'text-halo-width': 2 } },
       { id: 'resort', type: 'symbol', source: 'resorts',
         layout: { 'icon-image': ['get', 'icon'], 'icon-size': ['interpolate', ['linear'], ['zoom'], 3.6, ['*', ['get', 'size'], 0.72], 5.6, ['get', 'size']], 'icon-allow-overlap': true, 'icon-anchor': 'bottom', 'symbol-sort-key': ['get', 'rank'],
           'text-field': ['step', ['zoom'], ['get', 'short'], 5.6, ['format', ['get', 'name'], { 'font-scale': 1 }, '\n', {}, ['get', 'val'], { 'font-scale': 0.95 }]],
@@ -144,7 +147,7 @@
   const mpp = zm => 78271.5 * Math.cos(40 * Math.PI / 180) / 2 ** zm;
   function exaggeration(at, src) {
     const zm = at == null ? S.map.getZoom() : at, grow = at == null ? S.grow : 1;
-    if ((src || S.src) === 'real') return (S.mode === 'topo' ? Math.min(115, Math.max(2.1, 2.4 * 2 ** ((10.5 - zm) * 0.8))) : 1.4) * grow;
+    if ((src || S.src) === 'real') return (S.mode === 'topo' ? Math.min(115, Math.max(2.1, 2.4 * 2 ** ((10.5 - zm) * 0.8))) : 1.6) * grow;
     return (S.mode === 'heat' ? 40 : zm < 5 ? 155 : zm < 6 ? 155 - 20 * (zm - 5) : 135) * mpp(zm) / TOP * grow;
   }
   function applyTerrain() {
@@ -163,7 +166,10 @@
     m.stop(); m.setCenterClampedToGround(false);
     m.on('move', lift);
     m.flyTo(o);
-    m.once('moveend', () => { m.off('move', lift); if (S.flying !== id) return; m.transform.setElevation(to); S.flying = 0; m.setCenterClampedToGround(S.src === 'real'); m.triggerRepaint(); });
+    m.once('moveend', () => { m.off('move', lift); if (S.flying !== id) return; m.transform.setElevation(to); S.flying = 0;
+      // rising ground can back the zoom off at the end of a flight: land where we were asked to, unless someone took over
+      if (performance.now() - t0 >= (o.duration || 1) * 0.98 && Math.abs(m.getZoom() - o.zoom) > 0.02) m.jumpTo({ center: o.center, zoom: o.zoom, pitch: o.pitch == null ? m.getPitch() : o.pitch, bearing: o.bearing == null ? m.getBearing() : o.bearing, padding: o.padding, elevation: to });
+      m.setCenterClampedToGround(S.src === 'real'); m.triggerRepaint(); });
   };
   const kmFor = zm => field.heat ? (zm < 4.6 ? 62 : zm < 5.8 ? 40 : zm < 7 ? 24 : 13) : zm < 4.6 ? 58 : zm < 5.6 ? 30 : zm < 6.6 ? 19 : zm < 7.6 ? 11 : 6.5;
   function retile() {

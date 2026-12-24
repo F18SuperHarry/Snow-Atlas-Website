@@ -91,26 +91,30 @@
     return Math.max(0, d[i] + (d[i + 1] - d[i]) * (f - i));
   }
 
-  /** Compare modelled depth with nearby measured depth; returns {k: multiplier, n, best}. */
+  /** How a measured shortfall grows with height: f = 0 at the base, 1 at the summit. */
+  const rise = f => 0.55 + 0.6 * clamp(f, 0, 1.2);
+
+  /** Fit nearby measured depths as  measured = k * modelled + add * rise(height),  leaning on k = 1 and add = 0 when
+   *  stations are few or far. Settings were checked by hiding each station and predicting it from the others.
+   *  Returns {k, add (cm), n, best}. */
   function calibrate(res, dayAt, obs) {
-    let W = 0, L = 0, O = 0, best = null, n = 0; const used = [];
+    const mid = (res.lo + res.hi) / 2, half = (res.hi - res.lo) / 2;
+    let best = null, n = 0, A = 200, B = 0, C = 0.05, P = 200, Q = 0;
     for (const o of obs) {
       const day = dayAt(o.date); if (!day) continue;
-      const mid = (res.lo + res.hi) / 2, half = (res.hi - res.lo) / 2;
-      const dz = Math.max(0, Math.abs(o.elev - mid) - half);   // metres outside the ski area's range
-      const w = Math.exp(-o.km / 14) * Math.exp(-dz / 160);
-      if (w < 0.02) continue;
-      const m = naturalAt(res, day, o.elev);
-      L += w * Math.log((o.cm + 6) / (m + 6)); W += w; O += w * o.cm; used.push([w, m]); n++;
+      const dz = Math.max(0, Math.abs(o.elev - mid) - half);     // metres outside the ski area's range
+      const w = Math.exp(-o.km / 18) * Math.exp(-dz / 180);
+      if (w < 0.004) continue;
+      const m = naturalAt(res, day, o.elev), q = w / (1 + (m + o.cm) / 100), g = rise((o.elev - res.lo) / Math.max(1, res.hi - res.lo));
+      A += q * m * m; B += q * m * g; C += q * g * g; P += q * m * o.cm; Q += q * g * o.cm;
+      if (w >= 0.02) n++;
       if (!best || w > best.w) best = Object.assign({ w }, o);
     }
-    if (W < 0.03) return { k: 1, add: 0, n: 0, best: null };
-    const trust = clamp(W / 0.35, 0, 1);
-    const k = clamp(Math.exp(L / W * trust), 0.2, 4);
-    // where the model lost its snow no multiplier can bring it back, so add the measured shortfall
-    const M = used.reduce((s, [w, m]) => s + w * m, 0) / W;
-    const add = clamp(O / W - M * k, 0, 60) * trust * clamp(1 - M / 14, 0, 1);
-    return { k, add, n, best };
+    if (!best) return { k: 1, add: 0, n: 0, best: null };
+    const det = A * C - B * B;
+    let k = (P * C - B * Q) / det, add = (A * Q - B * P) / det;
+    if (k < 0.2 || k > 4) { k = clamp(k, 0.2, 4); add = (Q - B * k) / C; }
+    return { k, add, n: Math.max(1, n), best };
   }
 
   /** Share of ground hidden by snow, 0..1. `rough` is the depth (cm) that hides most of it: grass needs less than a forest floor of logs and rocks. */
@@ -123,13 +127,14 @@
     // Branches catch snow before it lands: evergreens (most western forest) far more than bare hardwoods (most eastern).
     const through = res.c[0] > -100 ? 0.85 : 0.72;
     const deep = nat.map(x => x * through), depth = mean(b => deep[b]);
-    const woodsDirt = 1 - mean(b => hidden(deep[b], 12));
-    const trailDirt = 1 - mean(b => { const own = hidden(nat[b], 10), made = man[b] > 0 ? share * covered(man[b]) : 0; return made + (1 - made) * own; });
+    const cover = { open: nat.map(x => hidden(x, 10)), woods: deep.map(x => hidden(x, 12)), trail: nat.map((x, b) => { const made = man[b] > 0 ? share * covered(man[b]) : 0; return made + (1 - made) * hidden(x, 10); }) };
+    const woodsDirt = 1 - mean(b => cover.woods[b]);
+    const trailDirt = 1 - mean(b => cover.trail[b]);
     const dirt = 0.75 * woodsDirt + 0.25 * trailDirt;            // a ski area is mostly woods and open slopes between its trails
     const surface = clamp(0.62 + 0.38 * sat(w.fresh, 14) - 0.045 * Math.max(0, w.thaw - 2) - 0.03 * w.rain2 - (w.refreeze ? 0.28 : 0), 0, 1);
     const quality = 100 * sat(depth, 42) * clamp(depth / 30, 0, 1) * surface;
     const snowy = 100 * (0.65 * (1 - dirt) + 0.25 * sat(depth, 45) + 0.1 * sat(w.fresh, 10));
-    return { deep, depth, woodsDirt: woodsDirt * 100, trailDirt: trailDirt * 100, dirt: dirt * 100, quality, snowy };
+    return { cover, deep, depth, woodsDirt: woodsDirt * 100, trailDirt: trailDirt * 100, dirt: dirt * 100, quality, snowy };
   }
 
   /** Everything the map shows for one resort on one day index. */
@@ -146,8 +151,9 @@
         const w0 = days[at].st[b].w;
         w = s.w < w0 ? s.w * k : w0 * k + (s.w - w0);
       }
-      w += cal.add * [0.5, 0.9, 1.2][b] * 3 * clamp(1 - 0.06 * Math.max(0, i - nowIdx) - 0.05 * Math.max(0, days[Math.min(i, days.length - 1)].hi - 1) * (i > nowIdx), 0, 1);   // 300 kg/m3
-      const nat = w / s.rho * 100, guns = s.man / covered(s.man) / 5;   // depth on the trails that have been covered
+      const fade = clamp(1 - 0.06 * Math.max(0, i - nowIdx) - 0.05 * Math.max(0, d.hi - 1) * (i > nowIdx), 0, 1), extra = cal.add * rise(b / 2) * fade;   // cm of settled snow
+      const nat = Math.max(0, w / s.rho * 100 + extra), guns = s.man / covered(s.man) / 5;   // depth on the trails that have been covered
+      w = Math.max(0, w + extra * 3);
       return { nat, swe: w, man: s.man, guns, tot: Math.max(nat + s.man / 10, guns) };
     };
     const D = [0, 1, 2].map(depth), tot = D.map(x => x.tot);
@@ -170,6 +176,10 @@
 
     const woods = ground(res, D.map(x => x.nat), D.map(x => x.man), share, { fresh: fresh3, thaw, rain2, refreeze });
 
+    // Ice needs a soaking (rain or thaw in the last three days), then a freeze, and not much new snow on top.
+    let soak = 0; for (let j = Math.max(0, i - 2); j <= i; j++) soak += days[j].r[0] / 6 + Math.max(0, days[j].hi + half - 2) / 7;
+    const ice = 100 * clamp(soak, 0, 1) * clamp((-0.5 - (d.lo - half * 0.3)) / 3.5, 0, 1) * (1 - 0.85 * sat(sum('s', 1, 2), 8));
+
     const cover = sat(tot[0] * 0.55 + tot[1] * 0.45, 62);
     let surface = 0.72 + 0.28 * sat(fresh3, 12) - 0.045 * Math.max(0, thaw - 2) - 0.03 * rain2 - (refreeze ? 0.22 : 0);
     surface = clamp(surface, 0, 1);
@@ -182,9 +192,9 @@
     q *= clamp(tot[0] / 26, 0.25, 1);
     if (closed) q = Math.min(q, 5);
 
-    return { base: tot[0], mid: tot[1], summit: tot[2], man: D.map(x => x.guns), snow: d.s, rain: d.r,
+    return { nat: D.map(x => x.nat), base: tot[0], mid: tot[1], summit: tot[2], man: D.map(x => x.guns), snow: d.s, rain: d.r,
       s1: sum('s', 1, 1), s3: fresh3, s7: sum('s', 1, 7), hi: d.hi, lo: d.lo, baseHi, sumLo: d.lo - half,
-      gust: d.g, openF, runs, closed, q: Math.round(clamp(q, 0, 100)), parts, refreeze, thaw, rain2, woods };
+      gust: d.g, openF, runs, closed, q: Math.round(clamp(q, 0, 100)), parts, refreeze, thaw, rain2, woods, ice };
   }
 
   root.SnowModel = { run, blend, pack, unpack, emptyState, calibrate, evaluate, ground, naturalAt, clamp, sat };
