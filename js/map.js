@@ -8,6 +8,7 @@
   const field = { pts: [], version: 0, km: 40, ramp: [], heat: false };
   const S = { mode: 'mound', grow: 1, map: null };
   window.SnowMap = S;
+  const raised = () => S.mode === 'topo' || S.mode === 'plain';     // views that show the real land, stretched upward
 
   // ---------- generated tiles ----------
   const mx = lon => (lon + 180) / 360, my = lat => { const s = Math.sin(lat * Math.PI / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
@@ -147,19 +148,19 @@
   const mpp = zm => 78271.5 * Math.cos(40 * Math.PI / 180) / 2 ** zm;
   function exaggeration(at, src) {
     const zm = at == null ? S.map.getZoom() : at, grow = at == null ? S.grow : 1;
-    if ((src || S.src) === 'real') return (S.mode === 'topo' ? Math.min(115, Math.max(2.1, 2.4 * 2 ** ((10.5 - zm) * 0.8))) : 1.6) * grow;
+    if ((src || S.src) === 'real') return (raised() ? Math.min(115, Math.max(2.1, 2.4 * 2 ** ((10.5 - zm) * 0.8))) : 1.6) * grow;
     return (S.mode === 'heat' ? 40 : zm < 5 ? 155 : zm < 6 ? 155 - 20 * (zm - 5) : 135) * mpp(zm) / TOP * grow;
   }
   function applyTerrain() {
     const m = S.map; if (!m || !m.isStyleLoaded && !m.style) return;
-    const want = S.mode === 'topo' || m.getZoom() >= 9.6 ? 'real' : 'mound';
+    const want = raised() || m.getZoom() >= 9.6 ? 'real' : 'mound';
     if (S.src !== want || !m.terrain) { S.src = want; m.setTerrain({ source: want, exaggeration: exaggeration() });
       if (!S.flying) m.setCenterClampedToGround(want === 'real'); S.onSource && S.onSource(want); }
     else { m.terrain.exaggeration = m.terrain.options.exaggeration = exaggeration(); m.triggerRepaint(); }
   }
   /** Fly with an explicit target height, so stretched terrain never pulls the camera off its mark. */
   S.fly = function (o, ground) {
-    const m = S.map, src = S.mode === 'topo' || o.zoom >= 9.6 ? 'real' : 'mound', id = S.flying = (S.flying || 0) + 1;
+    const m = S.map, src = raised() || o.zoom >= 9.6 ? 'real' : 'mound', id = S.flying = (S.flying || 0) + 1;
     const from = m.getCenterElevation(), to = src === 'real' ? (ground || 0) * exaggeration(o.zoom, src) : 0, t0 = performance.now();
     // MapLibre's own flight eases to the ground height of the *current* stretch; ours changes with zoom.
     const lift = () => { const k = Math.min(1, (performance.now() - t0) / (o.duration || 1)); m.transform.setElevation(from + (to - from) * k * k * (3 - 2 * k)); };
@@ -183,15 +184,16 @@
     (function f(t) { const k = Math.min(1, Math.max(0, (t - t0) / 900)); S.grow = 1 - (1 - k) ** 3; applyTerrain(); if (k < 1) S.raf = requestAnimationFrame(f); })(t0);
   }
 
-  /** pts: [{lon,lat,v 0..1}], ramp: [[r,g,b]], mode: mound | heat | topo */
+  /** pts: [{lon,lat,v 0..1}], ramp: [[r,g,b]], mode: mound | heat | topo | plain */
   S.setField = function (pts, ramp, mode, animate) {
     const changed = mode !== S.mode; S.mode = mode; field.heat = mode === 'heat'; field.ramp = ramp;
     field.pts = pts.filter(p => p.v > 0.004).map(p => ({ x: mx(p.lon), y: my(p.lat), lat: p.lat, v: Math.min(1, p.v) }));
     field.km = kmFor(S.map.getZoom());
-    const topo = mode === 'topo', vis = (id, on) => S.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    if (changed || animate) { vis('tint', !topo); vis('relief', topo); vis('contour', topo); vis('contourlab', topo); vis('peak', topo);
+    const topo = raised(), vis = (id, on) => S.map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
+    if (changed || animate) { vis('tint', !topo); vis('relief', mode === 'topo'); vis('contour', topo); vis('contourlab', topo); vis('peak', topo);
+      S.map.setPaintProperty('peak', 'text-color', mode === 'topo' ? '#3c5a78' : '#5a4632');     // blue names belong to Mountain heights only
       // ink-blue labels on the brown height map only
-      const ink = topo ? ['#173a63', '#fbf3dd', 2.2] : ['#2a1b10', '#f6ecd3', 1.8];
+      const ink = mode === 'topo' ? ['#173a63', '#fbf3dd', 2.2] : ['#2a1b10', '#f6ecd3', 1.8];
       ['text-color', 'text-halo-color', 'text-halo-width'].forEach((p, i) => S.map.setPaintProperty('resort', p, ink[i])); }
     if (!topo) retile();
     if (animate) growIn(); else applyTerrain();
@@ -206,7 +208,7 @@
     await new Promise(r => map.once('load', r));
     document.querySelector('.maplibregl-ctrl-attrib').classList.remove('maplibregl-compact-show');
     map.on('zoom', applyTerrain);
-    map.on('zoomend', () => { const k = kmFor(map.getZoom()); if (k !== field.km && S.mode !== 'topo') { field.km = k; retile(); } });
+    map.on('zoomend', () => { const k = kmFor(map.getZoom()); if (k !== field.km && !raised()) { field.km = k; retile(); } });
     return map;
   };
 })();

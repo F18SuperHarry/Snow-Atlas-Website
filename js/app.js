@@ -62,7 +62,7 @@
   const setSub = (m, v) => { m.sub = v; if (m.views) Object.assign(m, m.views[v]); };
   Object.values(MODES).forEach(m => { if (m.views) setSub(m, m.sub); });
   const letter = v => 'FDCBA'[Math.max(0, Math.min(4, Math.floor(Math.round(v) / 20)))];
-  MODES.plain = { t: 'Just the map', kind: 'mound', ramp: SNOW, unit: '', max: 100, help: 'No pins, colors or panels. Zoom in on a ski area to see it in 3D. Pick any view above to bring everything back.', cap: '' };
+  MODES.plain = { t: 'Just the map', kind: 'plain', ramp: DROP, unit: '', max: 100, help: 'The raised land, contour lines and mountain names, nothing else. Click a mountain to see it in 3D. Pick any view above to bring everything back.', cap: '' };
   const FHELP = { total: ['All the snow expected from tomorrow through the chosen date.', 'Taller hills mean more snow on the way.'], day: ['Snow expected on the chosen date alone.', 'Taller hills mean more snow that day.'], net: ['How much deeper the snow will be than today, after rain, warmth and settling.', 'Flat ground means no gain, or a loss.'] };
 
   const ui = { mode: 'quality', day: 0, sort: 'best', sel: null, ikon: false, bonus: true, open: false, dist: 100, min: 0, saved: store.get('saved', []), fair: false, savedOnly: false, state: '', good: '', drop: 0, home: store.get('home', null),   // null until the visitor sets one
@@ -120,7 +120,10 @@
   function draw(animate) {
     const mode = ui.mode, m = MODES[mode], sub = m.sub, mx = scaleMax(mode, sub), dm = distMax(), minV = (m.less ? 1 - ui.min / 100 : ui.min / 100) * mx;
     evals = evalDay(ui.day);
-    if (mode === 'plain') { shown = []; SnowMap.setField([], m.ramp, m.kind, animate); map.getSource('resorts').setData({ type: 'FeatureCollection', features: [] }); snowOn3D(); return; }
+    if (mode === 'plain') { shown = []; SnowMap.setField([], m.ramp, m.kind, animate);
+      map.getSource('resorts').setData({ type: 'FeatureCollection', features: RESORTS.map((r, i) => ({ type: 'Feature', id: i, geometry: { type: 'Point', coordinates: r.c }, properties: { i, icon: `p-${rgb(DROP[0])}-0`, size: 0.42, op: Mountain3D.ready && Mountain3D.active === i ? 0 : 1, rank: -drop(r), name: r.n, short: r.n, val: '' } })) });
+      snowOn3D(); return;
+    }
     const rows = RESORTS.map((r, i) => ({ r, i, e: evals[i], v: value(mode, i, evals[i], ui.day, sub), mi: miles(ui.home, r) }));
     shown = rows.filter(o => (!ui.ikon || o.r.k === 2 || (ui.bonus && o.r.k === 1)) && (!ui.open || !o.e.closed) && (!ui.fair || fair(o.e)) && (!ui.savedOnly || isSaved(o.r)) && inState(o.r, ui.state) && goodFor(o.r, ui.good) && drop(o.r) >= ui.drop && o.mi <= dm && (ui.min === 0 || (m.less ? o.v <= minV : o.v >= minV)));
     SnowMap.setField(shown.map(o => ({ lon: o.r.c[0], lat: o.r.c[1], v: m.kind === 'heat' ? Math.max(0.01, o.v / mx) : o.v / mx })), m.ramp, m.kind, animate);
@@ -172,7 +175,7 @@
     route();
     if (k === 'forecast' && ui.day <= now) setDay(Math.min(now + 5, D.horizon()), true);
     modesUI(); draw(true);
-    if (k === 'topo' && map.getPitch() < 40) map.easeTo({ pitch: 55, duration: 900 });
+    if ((k === 'topo' || k === 'plain') && map.getPitch() < 40) map.easeTo({ pitch: 55, duration: 900 });
   }
   function legend(mx) {
     const m = MODES[ui.mode], R = m.ramp, graded = ui.mode === 'woods' && m.sub === 'grade', steps = graded ? ['F', 'D', 'C', 'B', 'A'] : ui.mode === 'quality' || ui.mode === 'woods' && m.sub === 'quality' ? ['Poor', 'Fair', 'Good', 'Ideal'] : [0, .25, .5, .75, 1].map((f, i) => { const v = f * mx; return ui.mode === 'topo' ? num(v) + (i === 4 ? '+ ft' : '') : (v % 1 ? v.toFixed(1) : v) + m.unit + (i === 4 && !m.max ? '+' : ''); });
@@ -294,7 +297,7 @@
     box.querySelectorAll('.day-col').forEach(g => g.onclick = () => setDay(+g.dataset.i));
     box.querySelector('.save').onclick = () => { const k = key(r); ui.saved = isSaved(r) ? ui.saved.filter(x => x !== k) : ui.saved.concat(k); store.set('saved', ui.saved); draw(); };
     box.querySelectorAll('[data-day]').forEach(b => b.onclick = () => setDay(+b.dataset.day));
-    box.querySelector('.fly').onclick = () => { { const p = pad(); if (wide()) p.bottom += 90; SnowMap.fly({ center: r.m, zoom: Mountain3D.zoomFor(r.h, r.c[1], Math.min(innerWidth - p.left - p.right, (innerHeight - p.top - p.bottom) * 1.5)), pitch: 62, bearing: r.b, duration: 3200, padding: p }, r.lo + (r.hi - r.lo) * 0.4); } };
+    box.querySelector('.fly').onclick = () => close3D(i);
     box.querySelector('form').onsubmit = ev => { ev.preventDefault(); const f = ev.target, n = +f.n.value, of = +f.of.value; if (n > of) { f.n.setCustomValidity('More trails open than exist'); f.n.reportValidity(); f.n.oninput = () => f.n.setCustomValidity(''); return; } ui.actual[r.n + r.s] = { n, of, date: D.add(D.start, ui.day) }; store.set('actual', ui.actual); draw(); };
     const u = box.querySelector('.undo'); if (u) u.onclick = () => { delete ui.actual[r.n + r.s]; store.set('actual', ui.actual); draw(); };
   }
@@ -351,6 +354,10 @@
   const PLACES = { 'Whole country': [-97.5, 38.6, 3.75, 42, 0], Northeast: [-73.4, 43.2, 6, 52, 0], Midwest: [-88.5, 45, 5.5, 50, 0], Rockies: [-107.3, 39.8, 6, 56, 0, 2400], Utah: [-111.3, 41.6, 6, 56, 0, 2000], Tahoe: [-120, 38.7, 6.8, 58, 0, 1500], Northwest: [-120.2, 46, 5.7, 54, 0, 700], Alaska: [-149, 61.2, 5.5, 52, 0] };
   const go = (p, d) => p === PLACES['Whole country'] ? country(d) : SnowMap.fly({ center: [p[0], p[1]], zoom: p[2] - (innerWidth < 1300 ? .35 : 0) - (wide() ? 0 : .9), pitch: p[3], bearing: p[4], padding: pad(), duration: d }, p[5] || 0);
 
+  function close3D(i) {
+    const p = pad(), r = RESORTS[i]; if (wide()) p.bottom += 90;
+    SnowMap.fly({ center: r.m, zoom: Mountain3D.zoomFor(r.h, r.c[1], Math.min(innerWidth - p.left - p.right, (innerHeight - p.top - p.bottom) * 1.5)), pitch: 62, bearing: r.b, duration: 3200, padding: p }, r.lo + (r.hi - r.lo) * 0.4);
+  }
   /** Move the map to the chosen state or region. */
   function frame() {
     if (!ui.state) return country(1600);
@@ -404,7 +411,7 @@
     map.on('mousemove', tip); map.on('mouseout', () => { $('#tip').hidden = true; }); map.on('movestart', () => { $('#tip').hidden = true; });
     map.on('click', ev => {
       if (placing) { placing = false; hint(); ui.home = { name: `${ev.lngLat.lat.toFixed(2)}, ${ev.lngLat.lng.toFixed(2)}`, lon: ev.lngLat.lng, lat: ev.lngLat.lat }; return setHome(ui.home); }
-      const i = tip(ev); $('#tip').hidden = true; if (i != null) select(i);
+      const i = tip(ev); $('#tip').hidden = true; if (i != null) { if (ui.mode === 'plain') close3D(i); else select(i); }
     });
     $('#f-ikon').onchange = e => { ui.ikon = e.target.checked; draw(); }; $('#f-bonus').onchange = e => { ui.bonus = e.target.checked; draw(); }; $('#f-open').onchange = e => { ui.open = e.target.checked; draw(); };
     const has = new Set(RESORTS.map(r => r.s));
