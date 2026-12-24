@@ -29,6 +29,7 @@
     trails: '<path d="M4 20 13 3l11 17"/><path d="M13 5c-3 4 4 5 1 9-2 2.500 1 4 0 6"/>',
     woods: '<path d="M8 3 3 11h2.500L2 17h12l-3.500-6H13zM8 17v3M20 7l-4 6h2l-2.500 4h9L22 13h2zM20 17v3"/>',
     weather: '<path d="M7 11a4 4 0 0 1 .5-8 6 6 0 0 1 11.200 1.300A3.300 3.300 0 0 1 20 11zM9 14l-1.500 4M14 14l-1.500 4M19 14l-1.500 4"/>',
+    plain: '<path d="m3 5 7-2.500 8 2.500 7-2.500v15L18 20l-8-2.500L3 20zM10 2.500v15M18 5v15"/>',
     topo: '<path d="M2 20c4-1 6-15 11-15s8 14 13 15"/><path d="M7 20c2-1 3.500-9 6-9s5 8 8 9M11 20c.700-.500 1-3 2-3s2 2.500 3 3"/>'
   };
   const MODES = {
@@ -61,6 +62,7 @@
   const setSub = (m, v) => { m.sub = v; if (m.views) Object.assign(m, m.views[v]); };
   Object.values(MODES).forEach(m => { if (m.views) setSub(m, m.sub); });
   const letter = v => 'FDCBA'[Math.max(0, Math.min(4, Math.floor(Math.round(v) / 20)))];
+  MODES.plain = { t: 'Just the map', kind: 'mound', ramp: SNOW, unit: '', max: 100, help: 'No pins, colors or panels. Zoom in on a ski area to see it in 3D. Pick any view above to bring everything back.', cap: '' };
   const FHELP = { total: ['All the snow expected from tomorrow through the chosen date.', 'Taller hills mean more snow on the way.'], day: ['Snow expected on the chosen date alone.', 'Taller hills mean more snow that day.'], net: ['How much deeper the snow will be than today, after rain, warmth and settling.', 'Flat ground means no gain, or a loss.'] };
 
   const ui = { mode: 'quality', day: 0, sort: 'best', sel: null, ikon: false, bonus: true, open: false, dist: 100, min: 0, saved: store.get('saved', []), fair: false, savedOnly: false, state: '', good: '', drop: 0, home: store.get('home', null),   // null until the visitor sets one
@@ -118,6 +120,7 @@
   function draw(animate) {
     const mode = ui.mode, m = MODES[mode], sub = m.sub, mx = scaleMax(mode, sub), dm = distMax(), minV = (m.less ? 1 - ui.min / 100 : ui.min / 100) * mx;
     evals = evalDay(ui.day);
+    if (mode === 'plain') { shown = []; SnowMap.setField([], m.ramp, m.kind, animate); map.getSource('resorts').setData({ type: 'FeatureCollection', features: [] }); snowOn3D(); return; }
     const rows = RESORTS.map((r, i) => ({ r, i, e: evals[i], v: value(mode, i, evals[i], ui.day, sub), mi: miles(ui.home, r) }));
     shown = rows.filter(o => (!ui.ikon || o.r.k === 2 || (ui.bonus && o.r.k === 1)) && (!ui.open || !o.e.closed) && (!ui.fair || fair(o.e)) && (!ui.savedOnly || isSaved(o.r)) && inState(o.r, ui.state) && goodFor(o.r, ui.good) && drop(o.r) >= ui.drop && o.mi <= dm && (ui.min === 0 || (m.less ? o.v <= minV : o.v >= minV)));
     SnowMap.setField(shown.map(o => ({ lon: o.r.c[0], lat: o.r.c[1], v: m.kind === 'heat' ? Math.max(0.01, o.v / mx) : o.v / mx })), m.ramp, m.kind, animate);
@@ -164,6 +167,9 @@
   }
   function setMode(k) {
     ui.mode = k; ui.min = 0; $('#f-min').value = 0;
+    document.body.classList.toggle('plain', k === 'plain');
+    if (k === 'plain') { ui.sel = null; $('#detail').hidden = true; $('#right').hidden = false; $('#tip').hidden = true; }
+    route();
     if (k === 'forecast' && ui.day <= now) setDay(Math.min(now + 5, D.horizon()), true);
     modesUI(); draw(true);
     if (k === 'topo' && map.getPitch() < 40) map.easeTo({ pitch: 55, duration: 900 });
@@ -293,7 +299,7 @@
     const u = box.querySelector('.undo'); if (u) u.onclick = () => { delete ui.actual[r.n + r.s]; store.set('actual', ui.actual); draw(); };
   }
   const wide = () => innerWidth > 900;
-  const pad = () => wide() ? { left: 320, right: ui.sel != null ? 400 : 320, top: 40, bottom: 120 } : { left: 0, right: 0, top: 40, bottom: 300 };
+  const pad = () => ui.mode === 'plain' ? { left: wide() ? 320 : 0, right: 0, top: 40, bottom: 20 } : wide() ? { left: 320, right: ui.sel != null ? 400 : 320, top: 40, bottom: 120 } : { left: 0, right: 0, top: 40, bottom: 300 };
   function select(i, fly) {
     ui.sel = i; $('#detail').scrollTop = 0; document.body.classList.remove('panel'); draw(); route();
     if (fly) SnowMap.fly({ center: RESORTS[i].c, zoom: Math.max(map.getZoom(), 7.2), duration: 1800, padding: pad() }, RESORTS[i].lo);
@@ -313,7 +319,7 @@
   }
   function route() {
     const none = { type: 'FeatureCollection', features: [] };
-    if (!ui.home) { map.getSource('rings').setData(none); map.getSource('ringlab').setData(none); return; }
+    if (!ui.home || ui.mode === 'plain') { map.getSource('rings').setData(none); map.getSource('ringlab').setData(none); return; }
     const dm = distMax(), R = [100, 250, 500, 1000, 2000], line = (c, w) => ({ type: 'Feature', properties: { w }, geometry: { type: 'LineString', coordinates: c } });
     const f = R.map(m => line(circle(ui.home, m), 0.7)); if (dm !== Infinity) f.push(line(circle(ui.home, dm), 2));
     if (ui.sel != null) f.push(line([[ui.home.lon, ui.home.lat], RESORTS[ui.sel].c], 2));

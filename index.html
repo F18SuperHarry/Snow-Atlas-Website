@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap">
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<link rel="stylesheet" href="css/style.css?v=20261224b">
+<link rel="stylesheet" href="css/style.css?v=20261224c">
 </head>
 <body>
 <div id="map" aria-label="3D map of United States ski areas"></div>
@@ -27,12 +27,12 @@
       <div id="modes" role="radiogroup" aria-label="Map layer"></div>
     </section>
     <section id="legend"></section>
-    <section>
+    <section class="extra">
       <h2>Your home</h2>
       <form id="home-form"><input id="home-in" type="text" maxlength="80" placeholder="Town, state or ZIP code" aria-label="Your home town or ZIP code" autocomplete="off"><button class="btn">Set</button></form>
       <p class="home"><span id="home-name" role="status"></span> <button id="set-home" class="link">Pick on the map</button><button id="reset-home" class="link" hidden>Remove</button></p>
     </section>
-    <section>
+    <section class="extra">
       <h2>Narrow the mountains</h2>
       <label class="check"><input type="checkbox" id="f-ikon"><span>Ikon Pass mountains only</span></label>
       <label class="check" id="ikon-sub" hidden><input type="checkbox" id="f-bonus" checked><span>Include 2-day bonus mountains</span></label>
@@ -84,14 +84,14 @@
 
 <script src="lib/maplibre-gl.js"></script>
 <script src="lib/maplibre-contour.js"></script>
-<script src="data/resorts.js?v=20261224b"></script>
-<script src="data/stations.js?v=20261224b"></script>
-<script src="data/snapshot.js?v=20261224b"></script>
-<script src="js/model.js?v=20261224b"></script>
-<script src="js/data.js?v=20261224b"></script>
-<script src="js/map.js?v=20261224b"></script>
-<script src="js/model3d.js?v=20261224b"></script>
-<script src="js/app.js?v=20261224b"></script>
+<script src="data/resorts.js?v=20261224c"></script>
+<script src="data/stations.js?v=20261224c"></script>
+<script src="data/snapshot.js?v=20261224c"></script>
+<script src="js/model.js?v=20261224c"></script>
+<script src="js/data.js?v=20261224c"></script>
+<script src="js/map.js?v=20261224c"></script>
+<script src="js/model3d.js?v=20261224c"></script>
+<script src="js/app.js?v=20261224c"></script>
 <script>
   // Opened on its own, or from inside a zip: say so instead of waiting forever.
   if (typeof RESORTS === 'undefined' || typeof STATIONS === 'undefined' || typeof SNAPSHOT === 'undefined' || !window.SnowModel || !window.SnowData || !window.SnowMap || !window.Mountain3D || !window.maplibregl || !window.mlcontour) {

@@ -135,6 +135,10 @@ details{padding:12px 0;font-size:14.5px}summary{cursor:pointer;font-size:15.5px}
 .maplibregl-ctrl-group{border-radius:0!important;border:1px solid var(--ink);background:var(--paper)!important;box-shadow:none!important}
 .maplibregl-ctrl-attrib{background:rgba(243,232,205,.85)!important;font:12px var(--body)!important}
 
+/* just the map */
+.plain #right,.plain #time,.plain #legend,.plain .extra,.plain .home-pin{display:none!important}
+.plain #left{bottom:auto;max-height:calc(100% - 44px)}.plain .maplibregl-ctrl-bottom-left{bottom:18px}.plain #model-key{bottom:26px}.plain #places{right:22px}
+
 @media (max-width:1180px){#places{right:340px}}
 @media (max-width:900px){
  #left{width:auto;right:12px;left:12px;top:60px;bottom:144px;display:none}
