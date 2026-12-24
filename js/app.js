@@ -364,12 +364,6 @@
       $('#status').textContent = r.weather ? 'Updated ' + clock(D.fetched) : `Weather service ${r.why === 'limit' ? 'has reached its daily limit' : r.why === 'busy' ? 'is busy' : 'unreachable'}. Showing ${clock(D.fetched)}.`;
     }
   }
-  $('#copy-link').onclick = async e => {
-    const b = e.target, a = $('#share a'); let ok = true;
-    try { await navigator.clipboard.writeText(a.href); }
-    catch (err) { const t = document.createElement('textarea'); t.value = a.href; document.body.append(t); t.select(); try { ok = document.execCommand('copy'); } catch (e2) { ok = false; } t.remove(); }
-    b.textContent = ok ? 'Copied' : 'Right-click the link to copy'; setTimeout(() => { b.textContent = 'Copy link'; }, 2500);
-  };
   if (typeof maplibregl === 'undefined') trouble('The map software could not load. Check your connection, or turn off ad blockers for this page, then reload.');
   else start().catch(e => { console.error(e); trouble('The map could not start: ' + String(e.message).slice(0, 160)); });
 })();
