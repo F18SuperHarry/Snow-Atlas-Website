@@ -343,7 +343,13 @@
     const u = box.querySelector('.undo'); if (u) u.onclick = () => { delete ui.actual[r.n + r.s]; store.set('actual', ui.actual); draw(); };
   }
   const wide = () => innerWidth > 900;
-  const pad = () => ui.mode === 'plain' ? { left: wide() ? 320 : 0, right: 0, top: 40, bottom: 20 } : wide() ? { left: 320, right: ui.sel != null ? 400 : 320, top: 40, bottom: 120 } : { left: 0, right: 0, top: 40, bottom: 300 };
+  const listHidden = () => document.body.classList.contains('nolist');
+  /** Hide or bring back the search box and mountain list. The browser remembers the choice. */
+  function showList(on, byHand) {
+    document.body.classList.toggle('nolist', !on);
+    if (byHand) { store.set('list', on); $(on ? '#search' : '#show-list').focus({ preventScroll: true }); }
+  }
+  const pad = () => ui.mode === 'plain' ? { left: wide() ? 320 : 0, right: 0, top: 40, bottom: 20 } : wide() ? { left: 320, right: ui.sel != null ? 400 : listHidden() ? 20 : 320, top: 40, bottom: 120 } : { left: 0, right: 0, top: 40, bottom: listHidden() && ui.sel == null ? 150 : 300 };
   function select(i, fly) {
     ui.sel = i; $('#detail').scrollTop = 0; document.body.classList.remove('panel'); draw(); route();
     if (fly) SnowMap.fly({ center: RESORTS[i].c, zoom: Math.max(map.getZoom(), 7.2), duration: 1800, padding: pad() }, RESORTS[i].lo);
@@ -440,6 +446,7 @@
     D.init();
     if (D.horizon() < D.now) { $('#status').textContent = 'Fetching this week’s weather…'; const r = await D.refresh(); if (!r.weather) { clearTimeout(slow); $('#status').textContent = 'Could not reach the weather service. Check your connection and reload.'; return; } }
     reset(); ui.day = now;
+    showList(store.get('list', true));
     const p = PLACES['Whole country'];
     map = await SnowMap.create({ center: [p[0], p[1]], zoom: p[2] - .3, pitch: 20, bearing: 0 });
     clearTimeout(slow); $('#status').textContent = '';
@@ -473,6 +480,7 @@
     $('#search').oninput = list;
     document.querySelectorAll('#sort button').forEach(b => b.onclick = () => { ui.sort = b.dataset.s; document.querySelectorAll('#sort button').forEach(x => x.setAttribute('aria-pressed', x === b)); list(); });
     $('#day').oninput = e => setDay(+e.target.value); $('#date').onchange = e => { if (e.target.value) setDay(D.diff(D.start, e.target.value)); }; $('#play').innerHTML = PLAY; $('#play').onclick = play;
+    $('#hide-list').onclick = () => showList(false, true); $('#show-list').onclick = () => showList(true, true);
     $('#toggle-left').onclick = () => { const o = document.body.classList.toggle('panel'); $('#toggle-left').setAttribute('aria-expanded', o); };
     addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (placing) { placing = false; hint(); } else if (ui.sel != null) $('#detail .x').click(); });
     window.App = { ui, setMode, setDay, select, draw, value, evals: () => evals, shown: () => shown };

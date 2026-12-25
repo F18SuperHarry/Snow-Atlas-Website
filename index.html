@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap">
 <link rel="stylesheet" href="lib/maplibre-gl.css">
-<link rel="stylesheet" href="css/style.css?v=20261225a">
+<link rel="stylesheet" href="css/style.css?v=20261225b">
 </head>
 <body>
 <div id="map" aria-label="3D map of United States ski areas"></div>
@@ -67,11 +67,12 @@
 <button id="toggle-left" class="chip" aria-expanded="true" aria-controls="left">Filters</button>
 
 <aside id="right" class="sheet">
-  <div class="search"><input id="search" type="search" placeholder="Find a mountain" aria-label="Find a mountain" autocomplete="off"></div>
+  <div class="search"><input id="search" type="search" placeholder="Find a mountain" aria-label="Find a mountain" autocomplete="off"><button id="hide-list" class="link" aria-label="Hide the search and mountain list">Hide</button></div>
   <div id="list-head"><h2 id="list-title"></h2><div class="seg small" id="sort"><button data-s="best" aria-pressed="true">Top</button><button data-s="near" aria-pressed="false">Nearest</button></div></div>
   <ol id="list" class="scroll"></ol>
 </aside>
 <aside id="detail" class="sheet" hidden aria-label="Mountain details"></aside>
+<button id="show-list" class="chip">Find a mountain</button>
 
 <div id="time" class="sheet">
   <button id="play" aria-label="Play through the forecast"></button>
@@ -86,14 +87,14 @@
 
 <script src="lib/maplibre-gl.js"></script>
 <script src="lib/maplibre-contour.js"></script>
-<script src="data/resorts.js?v=20261225a"></script>
-<script src="data/stations.js?v=20261225a"></script>
-<script src="data/snapshot.js?v=20261225a"></script>
-<script src="js/model.js?v=20261225a"></script>
-<script src="js/data.js?v=20261225a"></script>
-<script src="js/map.js?v=20261225a"></script>
-<script src="js/model3d.js?v=20261225a"></script>
-<script src="js/app.js?v=20261225a"></script>
+<script src="data/resorts.js?v=20261225b"></script>
+<script src="data/stations.js?v=20261225b"></script>
+<script src="data/snapshot.js?v=20261225b"></script>
+<script src="js/model.js?v=20261225b"></script>
+<script src="js/data.js?v=20261225b"></script>
+<script src="js/map.js?v=20261225b"></script>
+<script src="js/model3d.js?v=20261225b"></script>
+<script src="js/app.js?v=20261225b"></script>
 <script>
   // Opened on its own, or from inside a zip: say so instead of waiting forever.
   if (typeof RESORTS === 'undefined' || typeof STATIONS === 'undefined' || typeof SNAPSHOT === 'undefined' || !window.SnowModel || !window.SnowData || !window.SnowMap || !window.Mountain3D || !window.maplibregl || !window.mlcontour) {
