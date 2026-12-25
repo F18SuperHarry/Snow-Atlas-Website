@@ -70,7 +70,9 @@
 
   // ---------- antique base style ----------
   const DEM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png';
-  const demSource = new mlcontour.DemSource({ url: DEM, encoding: 'terrarium', maxzoom: 12, worker: true });
+  // Safari’s background workers cannot read images when the page is opened from a folder, so contours are worked out on the page itself there
+  const folderSafari = location.protocol === 'file:' && /Apple/.test(navigator.vendor);
+  const demSource = new mlcontour.DemSource({ url: DEM, encoding: 'terrarium', maxzoom: 12, worker: !folderSafari });
   demSource.setupMaplibre(maplibregl);
   const tiles = p => `${p}://${field.version}/{z}/{x}/{y}`;
   const z = (...a) => ['interpolate', ['linear'], ['zoom'], ...a];

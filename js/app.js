@@ -227,10 +227,12 @@
     document.querySelectorAll('#ticks span').forEach(s => s.classList.toggle('sel', +s.dataset.i === ui.day));
     $('#day').setAttribute('aria-valuetext', nice(ui.day));
   }
+  // drawn, because Safari shows the play character as an emoji or very small
+  const PLAY = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M4 2v12l10-6z" fill="currentColor"/></svg>', PAUSE = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M3 2h4v12H3zM9 2h4v12H9z" fill="currentColor"/></svg>';
   let timer = null;
   function play() {
-    const b = $('#play'); if (timer) { clearInterval(timer); timer = null; b.textContent = '▶'; b.setAttribute('aria-label', 'Play through the forecast'); return; }
-    if (ui.day >= D.horizon()) setDay(now); b.textContent = '❚❚'; b.setAttribute('aria-label', 'Pause');
+    const b = $('#play'); if (timer) { clearInterval(timer); timer = null; b.innerHTML = PLAY; b.setAttribute('aria-label', 'Play through the forecast'); return; }
+    if (ui.day >= D.horizon()) setDay(now); b.innerHTML = PAUSE; b.setAttribute('aria-label', 'Pause');
     timer = setInterval(() => { if (ui.day >= D.horizon()) return play(); setDay(ui.day + 1); }, 1100);
   }
 
@@ -419,7 +421,7 @@
 
   function has3D() { try { return !!document.createElement('canvas').getContext('webgl2'); } catch (e) { return false; } }
   function trouble(t) { $('#status').textContent = t; document.body.classList.add('panel'); }
-  const NO3D = 'This browser has 3D graphics turned off, so the map cannot draw. In Chrome, open Settings, then System, turn on “Use graphics acceleration when available”, and relaunch. In Firefox, open Settings, then General, then Performance, turn on “Use hardware acceleration when available”, and restart.';
+  const NO3D = 'This browser has 3D graphics turned off, so the map cannot draw. In Chrome, open Settings, then System, turn on “Use graphics acceleration when available”, and relaunch. In Safari, update to version 15 or later. In Firefox, open Settings, then General, then Performance, turn on “Use hardware acceleration when available”, and restart.';
   /** Terrain is read from image pixels. Firefox’s resistFingerprinting returns false pixels, which leaves the map blank. */
   function scrambled() {
     try {
@@ -470,7 +472,7 @@
     };
     $('#search').oninput = list;
     document.querySelectorAll('#sort button').forEach(b => b.onclick = () => { ui.sort = b.dataset.s; document.querySelectorAll('#sort button').forEach(x => x.setAttribute('aria-pressed', x === b)); list(); });
-    $('#day').oninput = e => setDay(+e.target.value); $('#date').onchange = e => { if (e.target.value) setDay(D.diff(D.start, e.target.value)); }; $('#play').onclick = play;
+    $('#day').oninput = e => setDay(+e.target.value); $('#date').onchange = e => { if (e.target.value) setDay(D.diff(D.start, e.target.value)); }; $('#play').innerHTML = PLAY; $('#play').onclick = play;
     $('#toggle-left').onclick = () => { const o = document.body.classList.toggle('panel'); $('#toggle-left').setAttribute('aria-expanded', o); };
     addEventListener('keydown', e => { if (e.key !== 'Escape') return; if (placing) { placing = false; hint(); } else if (ui.sel != null) $('#detail .x').click(); });
     window.App = { ui, setMode, setDay, select, draw, value, evals: () => evals, shown: () => shown };

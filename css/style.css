@@ -1,7 +1,7 @@
 :root{--paper:#f3e8cd;--paper2:#e9dab6;--ink:#36271a;--ink2:#6b543d;--rule:#a98f68;--ox:#8c2f22;--sea:#9fb6ae;
  --fell:"IM Fell English SC",Georgia,serif;--fell2:"IM Fell English",Georgia,serif;--body:"Alegreya",Georgia,serif}
 *{box-sizing:border-box}
-html,body{margin:0;height:100%;overflow:hidden;background:#dccba3;color:var(--ink);font:16px/1.35 var(--body)}
+html,body{-webkit-text-size-adjust:100%;text-size-adjust:100%;margin:0;height:100%;overflow:hidden;background:#dccba3;color:var(--ink);font:16px/1.35 var(--body)}
 [hidden]{display:none!important}
 #map{position:absolute;inset:0}
 .maplibregl-canvas{outline:none}
@@ -44,16 +44,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 
 .check{display:flex;gap:9px;align-items:center;min-height:30px;cursor:pointer}
 #ikon-sub{padding-left:26px;font-size:15px}
-input[type=checkbox]{appearance:none;width:17px;height:17px;margin:0;border:1px solid var(--ink);background:#fbf4e1;flex:none;display:grid;place-items:center}
+input[type=checkbox]{-webkit-appearance:none;appearance:none;width:17px;height:17px;margin:0;border:1px solid var(--ink);background:#fbf4e1;flex:none;display:grid;place-items:center}
 input[type=checkbox]:checked{background:var(--ox)}
 input[type=checkbox]:checked::after{content:"";width:9px;height:5px;border:solid var(--paper);border-width:0 0 2px 2px;transform:rotate(-45deg) translate(0,-1px)}
 .range{display:grid;grid-template-columns:1fr auto;margin-top:8px}
 .range input{grid-column:1/-1}
 output{font-weight:700;font-variant-numeric:lining-nums}
-input[type=range]{appearance:none;width:100%;height:24px;margin:0;background:none;cursor:pointer}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:24px;margin:0;background:none;cursor:pointer}
 input[type=range]::-webkit-slider-runnable-track{height:3px;background:var(--ink)}
 input[type=range]::-moz-range-track{height:3px;background:var(--ink)}
-input[type=range]::-webkit-slider-thumb{appearance:none;width:15px;height:20px;margin-top:-9px;background:var(--ox);border:1px solid var(--ink);clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:15px;height:20px;margin-top:-9px;background:var(--ox);border:1px solid var(--ink);clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%)}
 input[type=range]::-moz-range-thumb{width:13px;height:18px;background:var(--ox);border:1px solid var(--ink);border-radius:0}
 .link{border:0;background:none;padding:2px 0;color:var(--ox);text-decoration:underline;text-underline-offset:3px;font-size:15px}
 #home-form{display:flex;gap:6px}#home-in{flex:1;min-width:0;height:34px;border:1px solid var(--ink);background:#fbf4e1;font:inherit;color:inherit;padding:0 8px;border-radius:0}#home-form .btn{flex:none;padding:3px 14px}
@@ -118,7 +118,7 @@ details{padding:12px 0;font-size:14.5px}summary{cursor:pointer;font-size:15.5px}
 .actual input{width:64px;height:30px;border:1px solid var(--ink);background:#fbf4e1;font:inherit;padding:0 6px;border-radius:0}
 
 #time{left:340px;right:22px;bottom:22px;height:96px;display:grid;grid-template-columns:44px 158px 1fr;gap:16px;align-items:center;padding:8px 20px}
-#play{width:44px;height:44px;border:1px solid var(--ink);background:none;font-size:15px;border-radius:50%}
+#play{display:grid;place-items:center;padding:0;width:44px;height:44px;border:1px solid var(--ink);background:none;font-size:15px;border-radius:50%}
 #play:hover{background:var(--paper2)}
 #date{font:400 18px var(--body);font-variant-numeric:lining-nums;border:0;border-bottom:1px solid var(--ink);background:none;color:inherit;width:100%;padding:1px 0}
 #lead{font-size:14px;color:var(--ink2);line-height:1.15;display:block;margin-top:4px}
@@ -146,6 +146,7 @@ details{padding:12px 0;font-size:14.5px}summary{cursor:pointer;font-size:15.5px}
 
 @media (max-width:1180px){#places{right:340px}}
 @media (max-width:900px){
+ input:not([type=range]):not([type=checkbox]),select,.actual{font-size:16px}      /* smaller text makes an iPhone zoom the page when tapped */
  #left{width:auto;right:12px;left:12px;top:60px;bottom:144px;display:none}
  body.panel #left{display:flex;z-index:7}
  #toggle-left{display:block;left:14px;top:14px;height:36px}
